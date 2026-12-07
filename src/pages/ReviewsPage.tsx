@@ -1,0 +1,552 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { db, getReadableFirestoreError, stripUndefined } from '../lib/firebase';
+import { useAuth } from '../context/AuthContext';
+import { useSiteSettings } from '../context/SiteSettingsContext';
+import { useToast } from '../context/ToastContext';
+import { formatDateOnlyInTimezone } from '../lib/nepalTime';
+import { ConfirmModal } from '../components/common/ConfirmModal';
+import { TableSkeleton } from '../components/common/SkeletonLoader';
+import { Review } from '../types';
+import { usePageContent } from '../hooks/usePageContent';
+import { SmartImage } from '../components/common/SmartImage';
+import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
+import {
+  Star,
+  Trash2,
+  Edit2,
+  Sparkles,
+  LogIn,
+  X,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
+
+export const ReviewsPage: React.FC = () => {
+  const { user, profile, isAdmin } = useAuth();
+  const { settings } = useSiteSettings();
+  const { showToast } = useToast();
+  const { getSection } = usePageContent('reviews');
+  const headerSec = getSection('header');
+
+  const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
+  const [ownReviews, setOwnReviews] = useState<Review[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Form state
+  const [rating, setRating] = useState<number>(5);
+  const [title, setTitle] = useState<string>('');
+  const [comment, setComment] = useState<string>('');
+  const [photoUrl, setPhotoUrl] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+
+  // Delete confirmation modal
+  const [deleteTarget, setDeleteTarget] = useState<Review | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const qApproved = query(collection(db, 'reviews'), where('status', '==', 'approved'));
+    const unsubApproved = onSnapshot(
+      qApproved,
+      (snap) => {
+        setApprovedReviews(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
+        setLoading(false);
+      },
+      (err) => {
+        console.error('Failed to load approved reviews:', err);
+        setLoading(false);
+      }
+    );
+
+    let unsubOwn: (() => void) | undefined;
+    if (user) {
+      const qOwn = query(collection(db, 'reviews'), where('userId', '==', user.uid));
+      unsubOwn = onSnapshot(
+        qOwn,
+        (snap) => {
+          setOwnReviews(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
+        },
+        (err) => {
+          console.error('Failed to load user own reviews:', err);
+        }
+      );
+    } else {
+      setOwnReviews([]);
+    }
+
+    return () => {
+      unsubApproved();
+      if (unsubOwn) unsubOwn();
+    };
+  }, [user]);
+
+  const reviews = useMemo(() => {
+    const map = new Map<string, Review>();
+    approvedReviews.forEach((r) => map.set(r.id, r));
+    ownReviews.forEach((r) => {
+      if (r.status !== 'hidden') {
+        map.set(r.id, r);
+      }
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+  }, [approvedReviews, ownReviews]);
+
+  // Compute distribution & average based on approved reviews
+  const stats = useMemo(() => {
+    const approvedOnly = reviews.filter((r) => r.status === 'approved');
+    if (approvedOnly.length === 0) {
+      return { avg: 0, count: 0, distribution: [0, 0, 0, 0, 0] };
+    }
+    const totalStars = approvedOnly.reduce((sum, r) => sum + r.rating, 0);
+    const avg = totalStars / approvedOnly.length;
+    const distribution = [5, 4, 3, 2, 1].map(
+      (star) => approvedOnly.filter((r) => Math.round(r.rating) === star).length
+    );
+    return { avg, count: approvedOnly.length, distribution };
+  }, [reviews]);
+
+  const handleSubmitReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) {
+      showToast({
+        type: 'error',
+        title: 'Sign In Required',
+        message: 'Please sign in to post a review.',
+      });
+      return;
+    }
+
+    if (!title.trim() || !comment.trim()) {
+      showToast({
+        type: 'error',
+        title: 'Missing Fields',
+        message: 'Please provide both title and comments.',
+      });
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const trimmedPhoto = photoUrl.trim();
+
+      if (editingReviewId) {
+        await updateDoc(doc(db, 'reviews', editingReviewId), {
+          rating,
+          title: title.trim(),
+          comment: comment.trim(),
+          photoUrl: trimmedPhoto || deleteField(),
+        });
+        showToast({
+          type: 'success',
+          title: 'Review Updated',
+          message: 'Your updated review has been saved.',
+        });
+        setEditingReviewId(null);
+      } else {
+        const newReviewPayload = stripUndefined({
+          userId: user.uid,
+          userName:
+            user.displayName || profile?.name || user.email?.split('@')[0] || 'Lakeside Guest',
+          ...(user.photoURL ? { userPhoto: user.photoURL } : {}),
+          rating,
+          title: title.trim(),
+          comment: comment.trim(),
+          ...(trimmedPhoto ? { photoUrl: trimmedPhoto } : {}),
+          status: isAdmin ? 'approved' : 'pending',
+          createdAt: new Date().toISOString(),
+        });
+
+        await addDoc(collection(db, 'reviews'), newReviewPayload);
+        showToast({
+          type: 'success',
+          title: isAdmin ? 'Review Published!' : 'Review Submitted for Approval!',
+          message: isAdmin
+            ? "Thank you for sharing your Tea O'Clock experience."
+            : 'Thank you! Your review is visible to you now and awaiting manager approval.',
+        });
+      }
+
+      setTitle('');
+      setComment('');
+      setPhotoUrl('');
+      setRating(5);
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Review Submission Failed',
+        message: getReadableFirestoreError(error),
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleConfirmDeleteOwnReview = async () => {
+    if (!deleteTarget) return;
+    try {
+      setDeleting(true);
+      await deleteDoc(doc(db, 'reviews', deleteTarget.id));
+      showToast({ type: 'success', title: 'Review deleted.' });
+      setDeleteTarget(null);
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Delete Failed',
+        message: getReadableFirestoreError(error),
+      });
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleStartEdit = (rev: Review) => {
+    setEditingReviewId(rev.id);
+    setRating(rev.rating);
+    setTitle(rev.title);
+    setComment(rev.comment);
+    setPhotoUrl(rev.photoUrl || '');
+    window.scrollTo({ top: 300, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="site-container py-6 md:py-8 min-[1200px]:py-10 pb-24 md:pb-12 space-y-10">
+      {/* Header */}
+      {headerSec?.visible !== false && (
+        <div className="text-center max-w-2xl mx-auto space-y-2">
+          {headerSec?.subtitle && (
+            <span className="text-xs uppercase font-bold tracking-widest text-red-600 dark:text-red-400">
+              {headerSec.subtitle}
+            </span>
+          )}
+          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-zinc-100">
+            {headerSec?.title || 'Words from Our Guests'}
+          </h1>
+          {headerSec?.description && (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              {headerSec.description}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Ratings Overview Card */}
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl p-6 sm:p-8 border border-zinc-200/80 dark:border-zinc-800 grid grid-cols-1 md:grid-cols-3 gap-8 items-center">
+        {/* Left score */}
+        <div className="text-center md:border-r border-zinc-200/80 dark:border-zinc-800 md:pr-6 space-y-2">
+          <span className="font-serif text-6xl font-black tabular-nums text-zinc-950 dark:text-white">
+            {stats.avg.toFixed(1)}
+          </span>
+          <div className="flex items-center justify-center gap-1 text-red-600">
+            {[...Array(5)].map((_, i) => (
+              <Star
+                key={i}
+                className={`w-5 h-5 ${
+                  i < Math.round(stats.avg) ? 'fill-red-600' : 'text-zinc-300 dark:text-zinc-700'
+                }`}
+              />
+            ))}
+          </div>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            Based on {stats.count} verified guest stories
+          </p>
+        </div>
+
+        {/* Middle distribution bars */}
+        <div className="space-y-2 md:col-span-2">
+          {[5, 4, 3, 2, 1].map((stars, idx) => {
+            const count = stats.distribution[idx];
+            const percent = stats.count > 0 ? (count / stats.count) * 100 : 0;
+            return (
+              <div key={stars} className="flex items-center gap-3 text-xs">
+                <span className="w-12 text-zinc-600 dark:text-zinc-400 flex items-center gap-1 tabular-nums">
+                  {stars} <Star className="w-3 h-3 fill-red-600 text-red-600 inline" />
+                </span>
+                <div className="flex-1 h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                  <div
+                    className="h-full bg-red-600 rounded-full transition-all duration-500"
+                    style={{ width: `${percent}%` }}
+                  />
+                </div>
+                <span className="w-8 text-right font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {count}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
+        {/* Left 2 cols: Reviews list */}
+        <div className="lg:col-span-2 space-y-6">
+          <h2 className="font-serif text-xl font-bold text-zinc-950 dark:text-zinc-100">
+            Guest Reviews ({reviews.length})
+          </h2>
+
+          {loading ? (
+            <TableSkeleton rows={3} />
+          ) : reviews.length === 0 ? (
+            <div className="p-10 text-center bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
+              <Star className="w-8 h-8 mx-auto mb-2 text-zinc-300 dark:text-zinc-600" />
+              <p className="text-xs font-semibold">
+                No guest reviews yet. Be the first to share your experience!
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {reviews.map((rev) => {
+                const isOwner = user && rev.userId === user.uid;
+
+                return (
+                  <div
+                    key={rev.id}
+                    className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-4"
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        {rev.userPhoto ? (
+                          <SmartImage
+                            src={rev.userPhoto}
+                            fallback={RESTAURANT_IMAGES.teaCraftsmanship}
+                            alt={rev.userName}
+                            className="w-10 h-10 rounded-xl object-cover border border-red-500/30"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-xl bg-zinc-950 text-white border border-red-600/40 font-bold flex items-center justify-center text-sm uppercase">
+                            {(rev.userName || 'G')[0]}
+                          </div>
+                        )}
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-bold text-sm text-zinc-950 dark:text-zinc-100">
+                              {rev.userName}
+                            </h4>
+                            {rev.status === 'pending' && (
+                              <span className="px-2 py-0.5 rounded-lg bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300 font-bold text-[10px] uppercase">
+                                Pending Approval
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center text-red-600">
+                              {[...Array(5)].map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`w-3.5 h-3.5 ${
+                                    i < rev.rating ? 'fill-red-600' : 'text-zinc-300 dark:text-zinc-700'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                              {formatDateOnlyInTimezone(rev.createdAt, settings.timezone)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {isOwner && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => handleStartEdit(rev)}
+                            className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                            title="Edit your review"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(rev)}
+                            className="p-1.5 rounded-xl text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                            title="Delete your review"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <h5 className="font-serif font-bold text-base text-zinc-950 dark:text-zinc-100">
+                        "{rev.title}"
+                      </h5>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-1 leading-relaxed">
+                        {rev.comment}
+                      </p>
+                    </div>
+
+                    {rev.photoUrl && (
+                      <SmartImage
+                        src={rev.photoUrl}
+                        fallback={RESTAURANT_IMAGES.himalayanMomo}
+                        alt="Guest upload"
+                        className="w-44 aspect-[4/3] rounded-2xl object-cover border border-zinc-200/80 dark:border-zinc-800"
+                      />
+                    )}
+
+                    {/* Public Reply by Admin */}
+                    {rev.reply && (
+                      <div className="p-3.5 rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-200/70 dark:border-red-900/40 text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
+                        <p className="font-bold text-zinc-950 dark:text-red-300 flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-red-600" />
+                          <span>Tea O'Clock Team Response:</span>
+                        </p>
+                        <p className="italic">"{rev.reply}"</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right col: Submit Review Form */}
+        <div>
+          <div className="sticky top-24 bg-white dark:bg-zinc-900 p-6 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-4">
+            <h3 className="font-serif font-bold text-lg text-zinc-950 dark:text-zinc-100 flex items-center justify-between">
+              <span>{editingReviewId ? 'Edit Your Review' : 'Write a Review'}</span>
+              {editingReviewId && (
+                <button
+                  onClick={() => {
+                    setEditingReviewId(null);
+                    setTitle('');
+                    setComment('');
+                    setPhotoUrl('');
+                    setRating(5);
+                  }}
+                  className="text-zinc-400 hover:text-zinc-600 p-1 rounded-xl"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </h3>
+
+            {!user ? (
+              <div className="p-6 text-center space-y-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl border border-zinc-200/60 dark:border-zinc-800">
+                <LogIn className="w-8 h-8 text-red-600 mx-auto" />
+                <p className="text-xs text-zinc-600 dark:text-zinc-300 font-medium">
+                  Please sign in to rate your experience and submit photos.
+                </p>
+                <Link
+                  to="/login?redirect=/reviews"
+                  className="inline-block px-5 py-2.5 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs font-bold transition-colors"
+                >
+                  Sign In to Review
+                </Link>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmitReview} className="space-y-4 text-xs">
+                {/* Star rating selector */}
+                <div>
+                  <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Your Rating:
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <button
+                        type="button"
+                        key={s}
+                        onClick={() => setRating(s)}
+                        className="p-1 hover:scale-110 transition-transform"
+                        aria-label={`${s} Stars`}
+                      >
+                        <Star
+                          className={`w-6 h-6 ${
+                            s <= rating
+                              ? 'fill-red-600 text-red-600'
+                              : 'text-zinc-300 dark:text-zinc-700'
+                          }`}
+                        />
+                      </button>
+                    ))}
+                    <span className="ml-2 font-bold text-zinc-700 dark:text-zinc-300">
+                      {rating} / 5 Stars
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Review Headline / Title:
+                  </label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Best Masala Chai with Sunset View"
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Your Experience:
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="Tell other travelers about the flavors, service, and atmosphere..."
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Optional Photo URL (Imgur / Postimages direct link):
+                  </label>
+                  <input
+                    type="url"
+                    value={photoUrl}
+                    onChange={(e) => setPhotoUrl(e.target.value)}
+                    placeholder="https://i.imgur.com/your-dish.jpg"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  />
+                  <p className="text-[10px] text-zinc-400 mt-1">
+                    Paste an image URL ending in .jpg/.png to attach a photo.
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-colors disabled:opacity-50"
+                >
+                  {isSubmitting
+                    ? 'Submitting...'
+                    : editingReviewId
+                    ? 'Save Updated Review'
+                    : 'Submit Review'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <ConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Delete Your Review"
+        message={`Are you sure you want to delete your review "${deleteTarget?.title || ''}"?`}
+        confirmLabel="Delete Review"
+        loading={deleting}
+        onConfirm={handleConfirmDeleteOwnReview}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
+  );
+};

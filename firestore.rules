@@ -1,0 +1,449 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: Default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        'email' in request.auth.token &&
+        (
+          request.auth.token.email.lower() == 'teaoclockpokhara@gmail.com' ||
+          request.auth.token.email.lower() == 'teaoclockpkr@gmail.com'
+        );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['brandName', 'phone', 'email', 'address']) &&
+        data.keys().hasOnly([
+          'brandName', 'tagline', 'phone', 'whatsapp', 'email', 'address',
+          'googleMapsUrl', 'mapEmbedUrl', 'currency', 'qrPaymentImageUrl', 'logoUrl',
+          'shortLocation', 'footerBio', 'newsletterTitle', 'newsletterDescription',
+          'announcement', 'announcementEnabled', 'onlineOrdersEnabled',
+          'defaultPrepTimeMinutes', 'takeawayPrepMinutes', 'deliveryTimeEstimate',
+          'onlineOrdersPausedMessage', 'timezone', 'timezoneLabel', 'timeFormat',
+          'reservationsEnabled', 'reservationTimeSlots', 'reservationHoldMinutes',
+          'reservationMaxGuests', 'reservationAdvanceDays', 'reservationsPausedMessage',
+          'qrAccountName', 'receiptHeaderTitle', 'receiptFooterNote', 'kotFooterText',
+          'maintenanceBadge', 'maintenanceMessage',
+          'footerHoursHeading', 'footerExploreHeading', 'footerVisitHeading',
+          'deliveryEnabled', 'deliveryFee', 'minOrderAmount',
+          'taxPercentage', 'serviceChargePercentage', 'maintenanceMode', 'openingHours',
+          'themePrimaryColor', 'themeAccentColor', 'updatedAt'
+        ]) &&
+        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() >= 1 && data.email.size() <= 100 &&
+        data.address is string && data.address.size() >= 1 && data.address.size() <= 200 &&
+        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
+        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 30)) &&
+        (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
+        (!('mapEmbedUrl' in data) || (data.mapEmbedUrl is string && data.mapEmbedUrl.size() <= 1000)) &&
+        (!('currency' in data) || (data.currency is string && data.currency.size() <= 10)) &&
+        (!('qrPaymentImageUrl' in data) || (data.qrPaymentImageUrl is string && data.qrPaymentImageUrl.size() <= 4000)) &&
+        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 4000)) &&
+        (!('shortLocation' in data) || (data.shortLocation is string && data.shortLocation.size() <= 100)) &&
+        (!('footerBio' in data) || (data.footerBio is string && data.footerBio.size() <= 500)) &&
+        (!('newsletterTitle' in data) || (data.newsletterTitle is string && data.newsletterTitle.size() <= 100)) &&
+        (!('newsletterDescription' in data) || (data.newsletterDescription is string && data.newsletterDescription.size() <= 300)) &&
+        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 300)) &&
+        (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
+        (!('onlineOrdersEnabled' in data) || data.onlineOrdersEnabled is bool) &&
+        (!('defaultPrepTimeMinutes' in data) || (data.defaultPrepTimeMinutes is number && data.defaultPrepTimeMinutes >= 0 && data.defaultPrepTimeMinutes <= 300)) &&
+        (!('takeawayPrepMinutes' in data) || (data.takeawayPrepMinutes is number && data.takeawayPrepMinutes >= 0 && data.takeawayPrepMinutes <= 300)) &&
+        (!('deliveryTimeEstimate' in data) || (data.deliveryTimeEstimate is string && data.deliveryTimeEstimate.size() <= 60)) &&
+        (!('onlineOrdersPausedMessage' in data) || (data.onlineOrdersPausedMessage is string && data.onlineOrdersPausedMessage.size() <= 300)) &&
+        (!('timezone' in data) || (data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 80)) &&
+        (!('timezoneLabel' in data) || (data.timezoneLabel is string && data.timezoneLabel.size() <= 60)) &&
+        (!('timeFormat' in data) || data.timeFormat in ['12h', '24h']) &&
+        (!('reservationsEnabled' in data) || data.reservationsEnabled is bool) &&
+        (!('reservationTimeSlots' in data) || (
+          data.reservationTimeSlots is list &&
+          data.reservationTimeSlots.size() <= 40 &&
+          (data.reservationTimeSlots.size() == 0 || (data.reservationTimeSlots[0] is string && data.reservationTimeSlots[0].size() <= 30))
+        )) &&
+        (!('reservationHoldMinutes' in data) || (data.reservationHoldMinutes is number && data.reservationHoldMinutes >= 0 && data.reservationHoldMinutes <= 180)) &&
+        (!('reservationMaxGuests' in data) || (data.reservationMaxGuests is number && data.reservationMaxGuests >= 1 && data.reservationMaxGuests <= 200)) &&
+        (!('reservationAdvanceDays' in data) || (data.reservationAdvanceDays is number && data.reservationAdvanceDays >= 1 && data.reservationAdvanceDays <= 365)) &&
+        (!('reservationsPausedMessage' in data) || (data.reservationsPausedMessage is string && data.reservationsPausedMessage.size() <= 300)) &&
+        (!('qrAccountName' in data) || (data.qrAccountName is string && data.qrAccountName.size() <= 150)) &&
+        (!('receiptHeaderTitle' in data) || (data.receiptHeaderTitle is string && data.receiptHeaderTitle.size() <= 100)) &&
+        (!('receiptFooterNote' in data) || (data.receiptFooterNote is string && data.receiptFooterNote.size() <= 300)) &&
+        (!('kotFooterText' in data) || (data.kotFooterText is string && data.kotFooterText.size() <= 150)) &&
+        (!('maintenanceBadge' in data) || (data.maintenanceBadge is string && data.maintenanceBadge.size() <= 100)) &&
+        (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 500)) &&
+        (!('footerHoursHeading' in data) || (data.footerHoursHeading is string && data.footerHoursHeading.size() <= 100)) &&
+        (!('footerExploreHeading' in data) || (data.footerExploreHeading is string && data.footerExploreHeading.size() <= 60)) &&
+        (!('footerVisitHeading' in data) || (data.footerVisitHeading is string && data.footerVisitHeading.size() <= 60)) &&
+        (!('deliveryEnabled' in data) || data.deliveryEnabled is bool) &&
+        (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 10000)) &&
+        (!('minOrderAmount' in data) || (data.minOrderAmount is number && data.minOrderAmount >= 0 && data.minOrderAmount <= 50000)) &&
+        (!('taxPercentage' in data) || (data.taxPercentage is number && data.taxPercentage >= 0 && data.taxPercentage <= 100)) &&
+        (!('serviceChargePercentage' in data) || (data.serviceChargePercentage is number && data.serviceChargePercentage >= 0 && data.serviceChargePercentage <= 100)) &&
+        (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+        (!('openingHours' in data) || (data.openingHours is list && data.openingHours.size() <= 7)) &&
+        (!('themePrimaryColor' in data) || (data.themePrimaryColor is string && data.themePrimaryColor.size() <= 30)) &&
+        (!('themeAccentColor' in data) || (data.themeAccentColor is string && data.themeAccentColor.size() <= 30)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    function isValidPageContent(data) {
+      return data.keys().hasAll(['pageId', 'title']) &&
+        data.keys().hasOnly(['pageId', 'title', 'metaDescription', 'sections', 'updatedAt']) &&
+        data.pageId is string && data.pageId.size() >= 1 && data.pageId.size() <= 50 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('metaDescription' in data) || (data.metaDescription is string && data.metaDescription.size() <= 500)) &&
+        (!('sections' in data) || (data.sections is list && data.sections.size() <= 30)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'sortOrder', 'active']) &&
+        data.keys().hasOnly(['id', 'name', 'slug', 'description', 'icon', 'sortOrder', 'active']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 100 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        (!('icon' in data) || (data.icon is string && data.icon.size() <= 50)) &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000 &&
+        data.active is bool;
+    }
+
+    function isValidMenuItem(data) {
+      return data.keys().hasAll(['name', 'categoryId', 'price', 'isAvailable']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'description', 'categoryId', 'price', 'variants', 'imageUrl',
+          'isVeg', 'isSpicy', 'isBestseller', 'isAvailable', 'isFeatured',
+          'preparationTime', 'sortOrder'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 150 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+        data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 100 &&
+        data.price is number && data.price >= 0 && data.price <= 100000 &&
+        (!('variants' in data) || (data.variants is list && data.variants.size() <= 20)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 4000)) &&
+        (!('isVeg' in data) || data.isVeg is bool) &&
+        (!('isSpicy' in data) || data.isSpicy is bool) &&
+        (!('isBestseller' in data) || data.isBestseller is bool) &&
+        data.isAvailable is bool &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        (!('preparationTime' in data) || (data.preparationTime is number && data.preparationTime >= 0 && data.preparationTime <= 300)) &&
+        (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['userId', 'customerName', 'customerPhone', 'orderType', 'items', 'total', 'status']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'customerName', 'customerPhone', 'customerEmail', 'orderType',
+          'tableNo', 'deliveryAddress', 'items', 'subtotal', 'discount', 'deliveryFee',
+          'tax', 'serviceCharge', 'total', 'status', 'paymentMethod', 'paymentStatus',
+          'notes', 'couponCode', 'estimatedTime', 'cancelReason', 'createdAt', 'updatedAt',
+          'statusHistory'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+        data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 30 &&
+        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 100)) &&
+        data.orderType in ['dine-in', 'takeaway', 'delivery'] &&
+        (!('tableNo' in data) || (data.tableNo is string && data.tableNo.size() <= 50)) &&
+        (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 300)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
+        (!('subtotal' in data) || (data.subtotal is number && data.subtotal >= 0)) &&
+        (!('discount' in data) || (data.discount is number && data.discount >= 0)) &&
+        (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0)) &&
+        (!('tax' in data) || (data.tax is number && data.tax >= 0)) &&
+        (!('serviceCharge' in data) || (data.serviceCharge is number && data.serviceCharge >= 0)) &&
+        data.total is number && data.total >= 0 && data.total <= 1000000 &&
+        data.status in ['Pending', 'Confirmed', 'Preparing', 'Ready', 'Completed', 'Cancelled'] &&
+        (!('paymentMethod' in data) || data.paymentMethod in ['cash', 'qr_counter']) &&
+        (!('paymentStatus' in data) || data.paymentStatus in ['pending', 'paid']) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        (!('couponCode' in data) || (data.couponCode is string && data.couponCode.size() <= 50)) &&
+        (!('estimatedTime' in data) || (data.estimatedTime is number && data.estimatedTime >= 0 && data.estimatedTime <= 300)) &&
+        (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 300)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50)) &&
+        (!('statusHistory' in data) || (data.statusHistory is list && data.statusHistory.size() <= 30));
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['userId', 'userName', 'rating', 'title', 'comment', 'status', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'userName', 'userPhoto', 'rating', 'title',
+          'comment', 'photoUrl', 'status', 'reply', 'isFeatured', 'createdAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+        (!('userPhoto' in data) || (data.userPhoto is string && data.userPhoto.size() <= 4000)) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000 &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 4000)) &&
+        data.status in ['pending', 'approved', 'hidden'] &&
+        (!('reply' in data) || (data.reply is string && data.reply.size() <= 1000)) &&
+        (!('isFeatured' in data) || data.isFeatured is bool) &&
+        data.createdAt is string && data.createdAt.size() <= 50;
+    }
+
+    function isValidReservation(data) {
+      return data.keys().hasAll(['name', 'phone', 'date', 'time', 'guests', 'status']) &&
+        data.keys().hasOnly(['id', 'name', 'phone', 'email', 'date', 'time', 'guests', 'note', 'status', 'createdAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 100)) &&
+        data.date is string && data.date.size() >= 1 && data.date.size() <= 30 &&
+        data.time is string && data.time.size() >= 1 && data.time.size() <= 30 &&
+        data.guests is number && data.guests >= 1 && data.guests <= 100 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+        data.status in ['pending', 'confirmed', 'declined', 'completed'] &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'message', 'isRead']) &&
+        data.keys().hasOnly(['id', 'name', 'email', 'phone', 'subject', 'message', 'isRead', 'createdAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() <= 150)) &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 1500 &&
+        data.isRead is bool &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidCoupon(data) {
+      return data.keys().hasAll(['code', 'discountType', 'discountValue', 'active']) &&
+        data.keys().hasOnly([
+          'id', 'code', 'discountType', 'discountValue', 'minOrder',
+          'maxDiscount', 'description', 'expiryDate', 'active'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 30 &&
+        data.discountType in ['percentage', 'flat'] &&
+        data.discountValue is number && data.discountValue >= 0 && data.discountValue <= 100000 &&
+        (!('minOrder' in data) || (data.minOrder is number && data.minOrder >= 0 && data.minOrder <= 100000)) &&
+        (!('maxDiscount' in data) || (data.maxDiscount is number && data.maxDiscount >= 0 && data.maxDiscount <= 100000)) &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        (!('expiryDate' in data) || (data.expiryDate is string && data.expiryDate.size() <= 30)) &&
+        data.active is bool;
+    }
+
+    function isValidGalleryItem(data) {
+      return data.keys().hasAll(['imageUrl', 'caption']) &&
+        data.keys().hasOnly(['id', 'imageUrl', 'caption', 'category', 'sortOrder', 'createdAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 4000 &&
+        data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 200 &&
+        (!('category' in data) || data.category in ['tea', 'food', 'ambience', 'lake_view']) &&
+        (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidSocialLink(data) {
+      return data.keys().hasAll(['platform', 'url', 'active']) &&
+        data.keys().hasOnly(['id', 'platform', 'url', 'icon', 'sortOrder', 'active']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 50 &&
+        data.url is string && data.url.size() >= 1 && data.url.size() <= 500 &&
+        (!('icon' in data) || (data.icon is string && data.icon.size() <= 50)) &&
+        (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
+        data.active is bool;
+    }
+
+    function isValidSubscriber(data) {
+      return data.keys().hasAll(['email']) &&
+        data.keys().hasOnly(['email', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidFaqItem(data) {
+      return data.keys().hasAll(['question', 'answer', 'active']) &&
+        data.keys().hasOnly(['id', 'question', 'answer', 'sortOrder', 'active', 'createdAt']) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.question is string && data.question.size() >= 1 && data.question.size() <= 300 &&
+        data.answer is string && data.answer.size() >= 1 && data.answer.size() <= 1500 &&
+        (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
+        data.active is bool &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['email', 'role']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'photoURL', 'role', 'wishlist', 'createdAt']) &&
+        (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
+        (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 4000)) &&
+        data.role in ['customer', 'admin', 'staff'] &&
+        (!('wishlist' in data) || (data.wishlist is list && data.wishlist.size() <= 200)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    // Site settings & theme
+    match /siteSettings/{settingId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(settingId) && isValidSiteSettings(incoming());
+      allow delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Dynamic pages content
+    match /pages/{pageId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(pageId) && isValidPageContent(incoming());
+      allow delete: if isAdmin() && isValidId(pageId);
+    }
+
+    // Menu categories
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming());
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // Menu items
+    match /menuItems/{itemId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(itemId) && isValidMenuItem(incoming());
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    // Gallery
+    match /gallery/{galleryId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(galleryId) && isValidGalleryItem(incoming());
+      allow delete: if isAdmin() && isValidId(galleryId);
+    }
+
+    // Social links
+    match /socialLinks/{linkId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(linkId) && isValidSocialLink(incoming());
+      allow delete: if isAdmin() && isValidId(linkId);
+    }
+
+    // Coupons
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(couponId) && isValidCoupon(incoming());
+      allow delete: if isAdmin() && isValidId(couponId);
+    }
+
+    // FAQs
+    match /faqs/{faqId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidId(faqId) && isValidFaqItem(incoming());
+      allow delete: if isAdmin() && isValidId(faqId);
+    }
+
+    // Reviews: approved are public; verified users can view/manage their own; admin manages all
+    match /reviews/{reviewId} {
+      allow get: if existing().status == 'approved' || isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if existing().status == 'approved' || isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(reviewId) && isValidReview(incoming()) && (
+        isAdmin() ||
+        (isVerifiedUser() && incoming().userId == request.auth.uid && incoming().status == 'pending' && !('reply' in incoming()) && !('isFeatured' in incoming()))
+      );
+      allow update: if isValidId(reviewId) && isValidReview(incoming()) && (
+        isAdmin() ||
+        (
+          isVerifiedUser() &&
+          existing().userId == request.auth.uid &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().status == existing().status &&
+          existing().status != 'hidden' &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'title', 'comment', 'photoUrl'])
+        )
+      );
+      allow delete: if isValidId(reviewId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+    }
+
+    // Orders: verified customers create and read their own; admin has full access
+    match /orders/{orderId} {
+      allow get: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().paymentStatus == 'pending';
+      allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming()) && incoming().userId == existing().userId;
+      allow delete: if isAdmin() && isValidId(orderId);
+    }
+
+    // Table reservations
+    match /reservations/{reservationId} {
+      allow create: if isValidId(reservationId) && isValidReservation(incoming()) && (isAdmin() || incoming().status == 'pending');
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && isValidId(reservationId) && isValidReservation(incoming());
+    }
+
+    // Contact messages
+    match /messages/{messageId} {
+      allow create: if isValidId(messageId) && isValidMessage(incoming()) && (isAdmin() || incoming().isRead == false);
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && isValidId(messageId) && isValidMessage(incoming());
+    }
+
+    // Newsletter subscribers
+    match /subscribers/{subscriberId} {
+      allow create: if isValidId(subscriberId) && isValidSubscriber(incoming());
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin() && isValidId(subscriberId) && isValidSubscriber(incoming());
+    }
+
+    // User profiles (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        (incoming().role == 'customer' || isAdmin());
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'photoURL', 'wishlist'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+  }
+}

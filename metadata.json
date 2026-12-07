@@ -1,0 +1,6 @@
+{
+  "name": "Tea O'Clock - Lakeside, Pokhara",
+  "description": "Premium tea house and restaurant website with online ordering, table reservations, and admin CMS in Lakeside, Pokhara, Nepal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

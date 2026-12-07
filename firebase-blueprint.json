@@ -1,0 +1,323 @@
+{
+  "entities": {
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global restaurant settings, contact information, hours, and branding",
+      "type": "object",
+      "properties": {
+        "brandName": { "type": "string", "maxLength": 100 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "whatsapp": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 100 },
+        "address": { "type": "string", "maxLength": 200 },
+        "googleMapsUrl": { "type": "string", "maxLength": 500 },
+        "mapEmbedUrl": { "type": "string", "maxLength": 1000 },
+        "currency": { "type": "string", "maxLength": 10 },
+        "qrPaymentImageUrl": { "type": "string", "maxLength": 4000 },
+        "logoUrl": { "type": "string", "maxLength": 4000 },
+        "shortLocation": { "type": "string", "maxLength": 100 },
+        "footerBio": { "type": "string", "maxLength": 500 },
+        "newsletterTitle": { "type": "string", "maxLength": 100 },
+        "newsletterDescription": { "type": "string", "maxLength": 300 },
+        "announcement": { "type": "string", "maxLength": 300 },
+        "announcementEnabled": { "type": "boolean" },
+        "onlineOrdersEnabled": { "type": "boolean" },
+        "defaultPrepTimeMinutes": { "type": "number" },
+        "takeawayPrepMinutes": { "type": "number" },
+        "deliveryTimeEstimate": { "type": "string", "maxLength": 60 },
+        "onlineOrdersPausedMessage": { "type": "string", "maxLength": 300 },
+        "timezone": { "type": "string", "maxLength": 80 },
+        "timezoneLabel": { "type": "string", "maxLength": 60 },
+        "timeFormat": { "type": "string", "enum": ["12h", "24h"] },
+        "reservationsEnabled": { "type": "boolean" },
+        "reservationTimeSlots": { "type": "array" },
+        "reservationHoldMinutes": { "type": "number" },
+        "reservationMaxGuests": { "type": "number" },
+        "reservationAdvanceDays": { "type": "number" },
+        "reservationsPausedMessage": { "type": "string", "maxLength": 300 },
+        "qrAccountName": { "type": "string", "maxLength": 150 },
+        "receiptHeaderTitle": { "type": "string", "maxLength": 100 },
+        "receiptFooterNote": { "type": "string", "maxLength": 300 },
+        "kotFooterText": { "type": "string", "maxLength": 150 },
+        "maintenanceBadge": { "type": "string", "maxLength": 100 },
+        "maintenanceMessage": { "type": "string", "maxLength": 500 },
+        "footerHoursHeading": { "type": "string", "maxLength": 100 },
+        "footerExploreHeading": { "type": "string", "maxLength": 60 },
+        "footerVisitHeading": { "type": "string", "maxLength": 60 },
+        "deliveryEnabled": { "type": "boolean" },
+        "deliveryFee": { "type": "number" },
+        "minOrderAmount": { "type": "number" },
+        "taxPercentage": { "type": "number" },
+        "serviceChargePercentage": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "themePrimaryColor": { "type": "string", "maxLength": 30 },
+        "themeAccentColor": { "type": "string", "maxLength": 30 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["brandName", "phone", "email", "address"]
+    },
+    "PageContent": {
+      "title": "PageContent",
+      "description": "Customizable page sections, titles, and layout configurations",
+      "type": "object",
+      "properties": {
+        "pageId": { "type": "string", "maxLength": 50 },
+        "title": { "type": "string", "maxLength": 200 },
+        "metaDescription": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["pageId", "title"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Food & beverage menu categories",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "slug": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "icon": { "type": "string", "maxLength": 50 },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["name", "slug", "sortOrder", "active"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Dishes, teas, coffees and snacks available at Tea O'Clock",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "categoryId": { "type": "string", "maxLength": 100 },
+        "price": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 4000 },
+        "isVeg": { "type": "boolean" },
+        "isSpicy": { "type": "boolean" },
+        "isBestseller": { "type": "boolean" },
+        "isAvailable": { "type": "boolean" },
+        "isFeatured": { "type": "boolean" },
+        "sortOrder": { "type": "number" }
+      },
+      "required": ["name", "categoryId", "price", "isAvailable"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer food & drink order",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "customerEmail": { "type": "string", "maxLength": 100 },
+        "orderType": { "type": "string", "maxLength": 30 },
+        "tableNo": { "type": "string", "maxLength": 20 },
+        "deliveryAddress": { "type": "string", "maxLength": 300 },
+        "subtotal": { "type": "number" },
+        "discount": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "tax": { "type": "number" },
+        "serviceCharge": { "type": "number" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "maxLength": 30 },
+        "paymentMethod": { "type": "string", "maxLength": 30 },
+        "paymentStatus": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "couponCode": { "type": "string", "maxLength": 50 },
+        "cancelReason": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["userId", "customerName", "customerPhone", "orderType", "total", "status"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer feedback and star rating",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userPhoto": { "type": "string", "maxLength": 4000 },
+        "rating": { "type": "number" },
+        "title": { "type": "string", "maxLength": 150 },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "photoUrl": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "maxLength": 30 },
+        "reply": { "type": "string", "maxLength": 1000 },
+        "isFeatured": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["userId", "userName", "rating", "comment", "status"]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Table booking at Tea O'Clock Lakeside",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 30 },
+        "time": { "type": "string", "maxLength": 30 },
+        "guests": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["name", "phone", "date", "time", "guests", "status"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Contact form inquiry",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "subject": { "type": "string", "maxLength": 150 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["name", "email", "message"]
+    },
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Promotional discount vouchers",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 30 },
+        "discountType": { "type": "string", "maxLength": 20 },
+        "discountValue": { "type": "number" },
+        "minOrder": { "type": "number" },
+        "maxDiscount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 300 },
+        "expiryDate": { "type": "string", "maxLength": 30 },
+        "active": { "type": "boolean" }
+      },
+      "required": ["code", "discountType", "discountValue", "active"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Atmosphere and food photography",
+      "type": "object",
+      "properties": {
+        "imageUrl": { "type": "string", "maxLength": 4000 },
+        "caption": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 50 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["imageUrl", "caption"]
+    },
+    "SocialLink": {
+      "title": "SocialLink",
+      "description": "Social media profiles and contact links",
+      "type": "object",
+      "properties": {
+        "platform": { "type": "string", "maxLength": 50 },
+        "url": { "type": "string", "maxLength": 500 },
+        "icon": { "type": "string", "maxLength": 50 },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" }
+      },
+      "required": ["platform", "url", "active"]
+    },
+    "Subscriber": {
+      "title": "Subscriber",
+      "description": "Newsletter email subscribers",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["email"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with role, phone, and wishlist",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "photoURL": { "type": "string", "maxLength": 4000 },
+        "role": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["email", "role"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Frequently asked question and answer",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "maxLength": 300 },
+        "answer": { "type": "string", "maxLength": 1500 },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["question", "answer", "active"]
+    }
+  },
+  "firestore": {
+    "/siteSettings/{settingId}": {
+      "schema": "SiteSettings",
+      "description": "Restaurant configuration and hours"
+    },
+    "/pages/{pageId}": {
+      "schema": "PageContent",
+      "description": "Dynamic page sections and copy"
+    },
+    "/categories/{categoryId}": {
+      "schema": "Category",
+      "description": "Menu category list"
+    },
+    "/menuItems/{itemId}": {
+      "schema": "MenuItem",
+      "description": "Menu items with pricing, tags, and variants"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Food & beverage orders"
+    },
+    "/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Customer reviews and moderation"
+    },
+    "/reservations/{reservationId}": {
+      "schema": "Reservation",
+      "description": "Table bookings"
+    },
+    "/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Contact messages"
+    },
+    "/coupons/{couponId}": {
+      "schema": "Coupon",
+      "description": "Discount coupons"
+    },
+    "/gallery/{galleryId}": {
+      "schema": "GalleryItem",
+      "description": "Gallery photos"
+    },
+    "/socialLinks/{linkId}": {
+      "schema": "SocialLink",
+      "description": "Social media links"
+    },
+    "/subscribers/{subscriberId}": {
+      "schema": "Subscriber",
+      "description": "Newsletter subscribers"
+    },
+    "/faqs/{faqId}": {
+      "schema": "FaqItem",
+      "description": "Frequently asked questions"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User account profiles"
+    }
+  }
+}
