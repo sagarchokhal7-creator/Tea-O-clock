@@ -7,6 +7,7 @@ import {
   isWebpageShareLink,
   normalizeImageUrl,
 } from '../../lib/restaurantImages';
+import { isValidHttpsUrl, isValidImageUrl } from '../../lib/urlSafety';
 
 interface Props {
   label: string;
@@ -64,9 +65,20 @@ export const ImageInput: React.FC<Props> = ({
     }
   }, [normalizedValue]);
 
+  const trimmedRaw = value.trim();
+  const hasUnsafeInput =
+    Boolean(trimmedRaw) &&
+    (/^(javascript|data|vbscript|file|blob):/i.test(trimmedRaw) ||
+      (!normalizedValue && trimmedRaw.length > 0));
+
   const handleInputChange = (rawVal: string) => {
     const trimmed = rawVal.trim();
     if (!trimmed) {
+      onChange('');
+      return;
+    }
+    if (/^(javascript|data|vbscript|file|blob):/i.test(trimmed)) {
+      setStatusNote('');
       onChange('');
       return;
     }
@@ -74,7 +86,7 @@ export const ImageInput: React.FC<Props> = ({
     // Keep user's live typing fluid while immediately upgrading share links on paste
     if (normalized && normalized !== trimmed && rawVal.length > 10) {
       onChange(normalized);
-      setStatusNote('Link converted to direct image URL.');
+      setStatusNote('Link converted to direct HTTPS image URL.');
     } else {
       onChange(rawVal);
     }
@@ -85,16 +97,17 @@ export const ImageInput: React.FC<Props> = ({
     const normalized = normalizeImageUrl(value);
     if (normalized && normalized !== value) {
       onChange(normalized);
+    } else if (!isValidImageUrl(value)) {
+      onChange('');
     }
   };
 
   const handlePreviewError = () => {
     if (!normalizedValue) return;
 
-    // First fallback: if not yet tried extracting page image and it's an http(s) URL, try extractor
     if (
       previewStage === 'direct' &&
-      /^https?:\/\//i.test(normalizedValue) &&
+      isValidHttpsUrl(normalizedValue) &&
       lastTriedResolveRef.current !== normalizedValue
     ) {
       lastTriedResolveRef.current = normalizedValue;
@@ -120,7 +133,7 @@ export const ImageInput: React.FC<Props> = ({
 
     if (
       previewStage === 'direct' &&
-      /^https?:\/\//i.test(normalizedValue) &&
+      isValidHttpsUrl(normalizedValue) &&
       !normalizedValue.includes('wsrv.nl/')
     ) {
       setPreviewStage('proxy');
@@ -147,7 +160,7 @@ export const ImageInput: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setShowHelper(!showHelper)}
-          className="text-red-600 dark:text-red-400 hover:underline flex items-center gap-1 text-[11px] shrink-0"
+          className="text-red-600 dark:text-red-400 hover:underline flex items-center gap-1 text-xs shrink-0 min-h-[36px]"
         >
           <HelpCircle className="w-3.5 h-3.5" />
           <span>Supported Links</span>
@@ -155,7 +168,7 @@ export const ImageInput: React.FC<Props> = ({
       </div>
 
       {showHelper && (
-        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-[11px] text-zinc-700 dark:text-zinc-300 space-y-1.5 animate-fadeIn">
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/25 text-xs text-zinc-700 dark:text-zinc-300 space-y-1.5 animate-fadeIn">
           <p className="font-semibold text-red-700 dark:text-red-300">
             Any image link works automatically:
           </p>
@@ -165,7 +178,7 @@ export const ImageInput: React.FC<Props> = ({
             <a
               href="https://imgur.com/upload"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="text-red-600 dark:text-red-400 font-bold underline inline-flex items-center gap-0.5"
             >
               Imgur <ExternalLink className="w-2.5 h-2.5" />
@@ -174,7 +187,7 @@ export const ImageInput: React.FC<Props> = ({
             <a
               href="https://postimages.org/"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="text-red-600 dark:text-red-400 font-bold underline inline-flex items-center gap-0.5"
             >
               Postimages <ExternalLink className="w-2.5 h-2.5" />
@@ -193,12 +206,12 @@ export const ImageInput: React.FC<Props> = ({
             onBlur={handleBlur}
             placeholder={placeholder}
             required={required}
-            className="w-full px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600 text-xs"
+            className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600 text-base sm:text-xs"
           />
         </div>
 
         {/* Live Preview Thumbnail */}
-        <div className="w-12 h-10 rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 shrink-0 flex items-center justify-center relative">
+        <div className="w-12 h-11 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 shrink-0 flex items-center justify-center relative">
           {resolving ? (
             <Loader2 className="w-4 h-4 text-red-600 animate-spin" />
           ) : normalizedValue ? (
@@ -218,13 +231,18 @@ export const ImageInput: React.FC<Props> = ({
       </div>
 
       {statusNote && !resolving && previewStage !== 'fallback' && (
-        <p className="text-[10px] text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
-          <CheckCircle2 className="w-3 h-3 shrink-0" />
+        <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span>{statusNote}</span>
         </p>
       )}
-      {previewStage === 'fallback' && !resolving && (
-        <p className="text-[10px] text-amber-600 dark:text-amber-400 italic">
+      {hasUnsafeInput && !resolving && (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          Only valid HTTPS image links or local asset paths are allowed.
+        </p>
+      )}
+      {previewStage === 'fallback' && !resolving && !hasUnsafeInput && (
+        <p className="text-xs text-amber-600 dark:text-amber-400 italic">
           Preview blocked by source host; make sure link is publicly accessible.
         </p>
       )}

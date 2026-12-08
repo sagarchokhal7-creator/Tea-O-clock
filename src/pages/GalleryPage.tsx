@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { GalleryItem } from '../types';
 import { usePageContent } from '../hooks/usePageContent';
+import { SmartImage } from '../components/common/SmartImage';
+import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
 import { X, ChevronLeft, ChevronRight, Maximize2, Image as ImageIcon } from 'lucide-react';
 
 export const GalleryPage: React.FC = () => {
@@ -15,14 +17,13 @@ export const GalleryPage: React.FC = () => {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'gallery'),
+      query(collection(db, 'gallery'), limit(60)),
       (snap) => {
         const source = snap.docs.map((d) => ({ ...(d.data() as GalleryItem), id: d.id }));
         setGallery(source.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
         setLoading(false);
       },
-      (err) => {
-        console.error('Failed to load gallery:', err);
+      () => {
         setGallery([]);
         setLoading(false);
       }
@@ -120,14 +121,11 @@ export const GalleryPage: React.FC = () => {
               onClick={() => setLightboxIndex(index)}
               className="group relative aspect-[4/3] rounded-2xl overflow-hidden cursor-pointer border border-zinc-200/80 dark:border-zinc-800"
             >
-              <img
+              <SmartImage
                 src={item.imageUrl}
+                fallback={RESTAURANT_IMAGES.heroLakeside}
                 alt={item.caption}
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src =
-                    'https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=800&q=80';
-                }}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent p-5 flex flex-col justify-between">
                 <div className="self-end p-2 rounded-xl bg-red-600/90 text-white opacity-0 group-hover:opacity-100 transition-opacity">
@@ -168,9 +166,11 @@ export const GalleryPage: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
             className="max-w-4xl max-h-[85vh] flex flex-col items-center"
           >
-            <img
+            <SmartImage
               src={filtered[lightboxIndex].imageUrl}
+              fallback={RESTAURANT_IMAGES.heroLakeside}
               alt={filtered[lightboxIndex].caption}
+              priority
               className="max-h-[75vh] w-auto rounded-2xl object-contain"
             />
             <p className="text-white text-sm mt-4 text-center font-medium bg-black/60 px-4 py-1.5 rounded-xl">

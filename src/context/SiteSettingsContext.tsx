@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { doc, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
-import { SiteSettings } from '../types';
+import { collection, doc, limit, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
+import { Coupon, SiteSettings, SocialLink } from '../types';
 import {
   DEFAULT_SITE_SETTINGS,
   DEFAULT_CATEGORIES,
@@ -20,8 +20,16 @@ import {
 import { db, handleFirestoreError, OperationType, stripUndefined } from '../lib/firebase';
 import { normalizeImageUrl } from '../lib/restaurantImages';
 
+import {
+  sanitizeExternalUrl,
+  sanitizeGoogleMapsEmbedUrl,
+  sanitizeImageUrl,
+} from '../lib/urlSafety';
+
 interface SiteSettingsContextType {
   settings: SiteSettings;
+  socialLinks: SocialLink[];
+  activeOffers: Coupon[];
   theme: 'light' | 'dark';
   toggleTheme: () => void;
   isOpenStatus: { isOpen: boolean; message: string };
@@ -90,19 +98,23 @@ const sanitizeSiteSettings = (raw: Partial<SiteSettings>): SiteSettings => {
     whatsapp: safeString(merged.whatsapp, DEFAULT_SITE_SETTINGS.whatsapp, 30),
     email: safeNonEmptyString(merged.email, DEFAULT_SITE_SETTINGS.email, 100),
     address: safeNonEmptyString(merged.address, DEFAULT_SITE_SETTINGS.address, 200),
-    googleMapsUrl: safeString(merged.googleMapsUrl, DEFAULT_SITE_SETTINGS.googleMapsUrl, 500),
-    mapEmbedUrl: safeString(merged.mapEmbedUrl, DEFAULT_SITE_SETTINGS.mapEmbedUrl, 1000),
+    googleMapsUrl: sanitizeExternalUrl(
+      merged.googleMapsUrl,
+      DEFAULT_SITE_SETTINGS.googleMapsUrl
+    ).slice(0, 500),
+    mapEmbedUrl: sanitizeGoogleMapsEmbedUrl(
+      merged.mapEmbedUrl,
+      DEFAULT_SITE_SETTINGS.mapEmbedUrl
+    ).slice(0, 1000),
     currency: safeString(merged.currency, DEFAULT_SITE_SETTINGS.currency, 10),
-    qrPaymentImageUrl: safeString(
+    qrPaymentImageUrl: sanitizeImageUrl(
       normalizeImageUrl(merged.qrPaymentImageUrl) || merged.qrPaymentImageUrl,
-      DEFAULT_SITE_SETTINGS.qrPaymentImageUrl,
-      4000
-    ),
-    logoUrl: safeString(
+      DEFAULT_SITE_SETTINGS.qrPaymentImageUrl
+    ).slice(0, 4000),
+    logoUrl: sanitizeImageUrl(
       normalizeImageUrl(merged.logoUrl) || merged.logoUrl,
-      DEFAULT_SITE_SETTINGS.logoUrl || '',
-      4000
-    ),
+      DEFAULT_SITE_SETTINGS.logoUrl || ''
+    ).slice(0, 4000),
     shortLocation: safeString(merged.shortLocation, DEFAULT_SITE_SETTINGS.shortLocation || '', 100),
     footerBio: safeString(merged.footerBio, DEFAULT_SITE_SETTINGS.footerBio || '', 500),
     newsletterTitle: safeString(
@@ -203,6 +215,8 @@ const sanitizeSiteSettings = (raw: Partial<SiteSettings>): SiteSettings => {
 
 export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
+  const [activeOffers, setActiveOffers] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('tea_theme');
@@ -252,7 +266,22 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
           const merged: SiteSettings = {
             ...DEFAULT_SITE_SETTINGS,
             ...data,
-            logoUrl: data.logoUrl?.trim() ? data.logoUrl : DEFAULT_SITE_SETTINGS.logoUrl,
+            googleMapsUrl: sanitizeExternalUrl(
+              data.googleMapsUrl,
+              DEFAULT_SITE_SETTINGS.googleMapsUrl
+            ),
+            mapEmbedUrl: sanitizeGoogleMapsEmbedUrl(
+              data.mapEmbedUrl,
+              DEFAULT_SITE_SETTINGS.mapEmbedUrl
+            ),
+            logoUrl: sanitizeImageUrl(
+              data.logoUrl,
+              DEFAULT_SITE_SETTINGS.logoUrl || ''
+            ),
+            qrPaymentImageUrl: sanitizeImageUrl(
+              data.qrPaymentImageUrl,
+              DEFAULT_SITE_SETTINGS.qrPaymentImageUrl
+            ),
             openingHours:
               Array.isArray(data.openingHours) && data.openingHours.length > 0
                 ? data.openingHours
@@ -272,12 +301,49 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
         setLoading(false);
       },
       (error) => {
-        console.error('Failed listening to siteSettings/main:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed listening to siteSettings/main:', error);
+        }
         setLoading(false);
       }
     );
 
-    return () => unsubscribe();
+    const unsubSocial = onSnapshot(
+      query(collection(db, 'socialLinks'), limit(25)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => {
+            const raw = d.data() as SocialLink;
+            return {
+              ...raw,
+              id: d.id,
+              url: sanitizeExternalUrl(raw.url, ''),
+            };
+          })
+          .filter((l) => l.active && Boolean(l.url))
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+        setSocialLinks(list);
+      },
+      () => setSocialLinks([])
+    );
+
+    const unsubOffers = onSnapshot(
+      query(collection(db, 'coupons'), where('active', '==', true), limit(25)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ ...(d.data() as Coupon), id: d.id }))
+          .filter((c) => Boolean(c.active))
+          .sort((a, b) => (a.code || '').localeCompare(b.code || ''));
+        setActiveOffers(list);
+      },
+      () => setActiveOffers([])
+    );
+
+    return () => {
+      unsubscribe();
+      unsubSocial();
+      unsubOffers();
+    };
   }, []);
 
   useEffect(() => {
@@ -392,6 +458,8 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
     <SiteSettingsContext.Provider
       value={{
         settings,
+        socialLinks,
+        activeOffers,
         theme,
         toggleTheme,
         isOpenStatus,

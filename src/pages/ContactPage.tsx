@@ -6,6 +6,14 @@ import { useToast } from '../context/ToastContext';
 import { usePageContent } from '../hooks/usePageContent';
 import { summarizeOpeningHours } from '../lib/nepalTime';
 import {
+  getRemainingCooldownSeconds,
+  isValidEmail,
+  markClientCooldown,
+  sanitizeExternalUrl,
+  sanitizeGoogleMapsEmbedUrl,
+} from '../lib/urlSafety';
+import { LazyMapEmbed } from '../components/common/LazyMapEmbed';
+import {
   Phone,
   Mail,
   MapPin,
@@ -53,21 +61,37 @@ export const ContactPage: React.FC = () => {
       return;
     }
 
+    if (!isValidEmail(email)) {
+      showToast({ type: 'error', title: 'Please enter a valid email address' });
+      return;
+    }
+
+    const waitSeconds = getRemainingCooldownSeconds('contact_submit', 15000);
+    if (waitSeconds > 0) {
+      showToast({
+        type: 'info',
+        title: 'Message already sent recently',
+        message: `Please wait ${waitSeconds}s before sending another message.`,
+      });
+      return;
+    }
+
     try {
       setSending(true);
       await addDoc(
         collection(db, 'messages'),
         stripUndefined({
-          name: name.trim(),
-          email: email.trim(),
-          ...(phone.trim() ? { phone: phone.trim() } : {}),
-          subject: subject.trim(),
-          message: message.trim(),
+          name: name.trim().slice(0, 100),
+          email: email.trim().toLowerCase().slice(0, 120),
+          ...(phone.trim() ? { phone: phone.trim().slice(0, 30) } : {}),
+          subject: subject.trim().slice(0, 150),
+          message: message.trim().slice(0, 2000),
           isRead: false,
           createdAt: new Date().toISOString(),
         })
       );
 
+      markClientCooldown('contact_submit');
       setSentSuccess(true);
       setName('');
       setEmail('');
@@ -139,7 +163,7 @@ export const ContactPage: React.FC = () => {
                   <a
                     href={`https://wa.me/977${settings.whatsapp || '9864494204'}`}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-emerald-600 hover:underline font-semibold"
                   >
                     Chat on WhatsApp (+977 {settings.whatsapp || '9864494204'})
@@ -177,10 +201,13 @@ export const ContactPage: React.FC = () => {
 
             <div className="pt-2">
               <a
-                href={settings.googleMapsUrl || 'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7'}
+                href={sanitizeExternalUrl(
+                  settings.googleMapsUrl,
+                  'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7'
+                )}
                 target="_blank"
-                rel="noreferrer"
-                className="w-full py-2.5 px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                rel="noopener noreferrer"
+                className="w-full min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <Navigation className="w-4 h-4" />
                 <span>Get Google Maps Directions</span>
@@ -208,7 +235,7 @@ export const ContactPage: React.FC = () => {
                 </div>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 pt-2 border-t border-zinc-200/80 dark:border-zinc-800">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 pt-2 border-t border-zinc-200/80 dark:border-zinc-800">
               {headerSec?.extra?.hoursNote ||
                 'Breakfast starts at 7:30 AM. Sunset tea tasting every day from 4:30 PM.'}
             </p>
@@ -228,59 +255,67 @@ export const ContactPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+          <form onSubmit={handleSubmit} className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
                   Your Full Name:
                 </label>
                 <input
                   type="text"
+                  autoComplete="name"
+                  maxLength={100}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Sagar Chokhal"
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
                   Email Address:
                 </label>
                 <input
                   type="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  maxLength={120}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="e.g. guest@example.com"
                   required
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
                   Phone / WhatsApp Number:
                 </label>
                 <input
                   type="tel"
+                  autoComplete="tel"
+                  inputMode="tel"
+                  maxLength={30}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="e.g. 9864494204"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
                   Subject:
                 </label>
                 <select
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
-                  className="w-full px-3.5 py-2.5 font-semibold rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm font-semibold rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                 >
                   {subjects.map((sub) => (
                     <option key={sub} value={sub}>
@@ -292,66 +327,65 @@ export const ContactPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+              <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
                 Your Message:
               </label>
               <textarea
                 rows={5}
+                maxLength={2000}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="How can we assist you with your visit to Tea O'Clock?"
                 required
-                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
               />
             </div>
 
             <button
               type="submit"
               disabled={sending}
-              className="px-6 py-3 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              className="min-h-[48px] px-6 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-4 h-4" />
               <span>{sending ? 'Sending...' : 'Send Message'}</span>
             </button>
           </form>
         </div>
       </div>
 
-      {/* Embedded Google Map */}
+      {/* Embedded Google Map (Lazy-loaded via IntersectionObserver) */}
       <div className="bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800 space-y-4 p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h3 className="font-serif font-bold text-xl text-zinc-950 dark:text-zinc-100">
+            <h2 className="font-serif font-bold text-xl text-zinc-950 dark:text-zinc-100">
               {headerSec?.extra?.mapTitle || 'Interactive Location Map'}
-            </h3>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+            </h2>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-0.5">
               {headerSec?.extra?.mapSubtitle ||
                 'Easily accessible on Lakeside 6, Pokhara. Walking distance from Phewa Lake boat jetty.'}
             </p>
           </div>
           <a
-            href={settings.googleMapsUrl || 'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7'}
+            href={sanitizeExternalUrl(
+              settings.googleMapsUrl,
+              'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7'
+            )}
             target="_blank"
-            rel="noreferrer"
-            className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors shrink-0"
+            rel="noopener noreferrer"
+            className="min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm flex items-center gap-1.5 transition-colors shrink-0"
           >
-            <Navigation className="w-3.5 h-3.5" />
+            <Navigation className="w-4 h-4" />
             <span>Open in Google Maps</span>
           </a>
         </div>
 
-        <div className="h-96 rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800">
-          <iframe
-            src={settings.mapEmbedUrl}
-            width="100%"
-            height="100%"
-            style={{ border: 0 }}
-            allowFullScreen={false}
-            loading="lazy"
-            referrerPolicy="no-referrer-when-downgrade"
-            title="Google Map of Tea O'Clock Lakeside Pokhara"
-          />
-        </div>
+        <LazyMapEmbed
+          embedSrc={sanitizeGoogleMapsEmbedUrl(settings.mapEmbedUrl, '')}
+          directionsUrl={settings.googleMapsUrl}
+          title="Google Map of Tea O'Clock Lakeside Pokhara"
+          address={settings.address || 'Lakeside, Pokhara, Nepal'}
+          heightClassName="h-80 sm:h-96"
+        />
       </div>
     </div>
   );

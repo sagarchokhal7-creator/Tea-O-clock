@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
 import { db, getReadableFirestoreError } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -65,8 +65,15 @@ export const ProfilePage: React.FC = () => {
   }, [profile, user]);
 
   useEffect(() => {
+    if (wishlist.length === 0) {
+      setMenuItems([]);
+      setLoadingMenu(false);
+      return;
+    }
+
+    setLoadingMenu(true);
     const unsub = onSnapshot(
-      collection(db, 'menuItems'),
+      query(collection(db, 'menuItems'), limit(250)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as MenuItem), id: d.id }))
@@ -74,14 +81,13 @@ export const ProfilePage: React.FC = () => {
         setMenuItems(list);
         setLoadingMenu(false);
       },
-      (err) => {
-        console.error('ProfilePage menuItems listener error:', err);
+      () => {
         setLoadingMenu(false);
       }
     );
 
     return () => unsub();
-  }, []);
+  }, [wishlist.length]);
 
   const favoriteItems = useMemo(() => {
     const favSet = new Set(wishlist);
@@ -185,7 +191,7 @@ export const ProfilePage: React.FC = () => {
                   <Mail className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{user.email}</span>
                 </p>
-                <p className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mt-1 capitalize">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mt-1 capitalize">
                   {profile?.role || 'customer'} account
                   {profile?.createdAt
                     ? ` · Joined ${formatDateOnlyInTimezone(profile.createdAt, settings.timezone)}`
@@ -193,7 +199,7 @@ export const ProfilePage: React.FC = () => {
                 </p>
               </>
             ) : (
-              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5">
                 Sign in to sync your favourites and order history across devices.
               </p>
             )}
@@ -204,7 +210,7 @@ export const ProfilePage: React.FC = () => {
           {isAdmin && (
             <Link
               to="/admin"
-              className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>Admin CMS</span>
@@ -213,9 +219,9 @@ export const ProfilePage: React.FC = () => {
           {!user && (
             <Link
               to="/login?redirect=/profile"
-              className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
             >
-              <LogIn className="w-3.5 h-3.5" />
+              <LogIn className="w-4 h-4" />
               <span>Sign In / Register</span>
             </Link>
           )}
@@ -228,7 +234,7 @@ export const ProfilePage: React.FC = () => {
         <aside className="min-w-0 space-y-5">
           {/* Group 1: Profile */}
           <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
-            <h2 className="px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-800/40 border-b border-zinc-100 dark:border-zinc-800 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h2 className="px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-800/40 border-b border-zinc-100 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
               Profile
             </h2>
             <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -290,7 +296,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* Group 2: Discover Tea O'Clock */}
           <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
-            <h2 className="px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-800/40 border-b border-zinc-100 dark:border-zinc-800 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h2 className="px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-800/40 border-b border-zinc-100 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
               Discover {settings.brandName || "Tea O'Clock"}
             </h2>
             <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -331,7 +337,7 @@ export const ProfilePage: React.FC = () => {
 
           {/* Group 3: Settings */}
           <section className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden">
-            <h2 className="px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-800/40 border-b border-zinc-100 dark:border-zinc-800 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h2 className="px-4 py-2.5 bg-zinc-50/80 dark:bg-zinc-800/40 border-b border-zinc-100 dark:border-zinc-800 text-xs font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
               Settings
             </h2>
             <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
@@ -437,50 +443,53 @@ export const ProfilePage: React.FC = () => {
                   </Link>
                 </div>
               ) : (
-                <form onSubmit={handleSaveProfile} className="space-y-5 text-xs">
+                <form onSubmit={handleSaveProfile} className="space-y-5 text-sm">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5 mb-1.5">
-                        <UserIcon className="w-3.5 h-3.5 text-red-600" />
+                      <label className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5 mb-1.5 text-sm">
+                        <UserIcon className="w-4 h-4 text-red-600" />
                         <span>Full Name</span>
                       </label>
                       <input
                         type="text"
+                        autoComplete="name"
                         required
                         maxLength={100}
                         value={nameInput}
                         onChange={(e) => setNameInput(e.target.value)}
                         placeholder="Your full name"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                       />
                     </div>
 
                     <div>
-                      <label className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5 mb-1.5">
-                        <Phone className="w-3.5 h-3.5 text-red-600" />
+                      <label className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5 mb-1.5 text-sm">
+                        <Phone className="w-4 h-4 text-red-600" />
                         <span>Phone Number</span>
                       </label>
                       <input
-                        type="text"
+                        type="tel"
+                        autoComplete="tel"
+                        inputMode="tel"
                         maxLength={30}
                         value={phoneInput}
                         onChange={(e) => setPhoneInput(e.target.value)}
                         placeholder="e.g. 98XXXXXXXX"
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5 mb-1.5">
-                      <Mail className="w-3.5 h-3.5 text-red-600" />
+                    <label className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center gap-1.5 mb-1.5 text-sm">
+                      <Mail className="w-4 h-4 text-red-600" />
                       <span>Email Address</span>
                     </label>
                     <input
                       type="email"
                       disabled
                       value={user.email || ''}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/50 text-zinc-500 dark:text-zinc-400 cursor-not-allowed"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/50 text-zinc-500 dark:text-zinc-400 cursor-not-allowed"
                     />
                   </div>
 
@@ -488,9 +497,9 @@ export const ProfilePage: React.FC = () => {
                     <button
                       type="submit"
                       disabled={savingProfile}
-                      className="px-5 py-2.5 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                      className="min-h-[44px] px-5 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-sm inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
                     >
-                      <Save className="w-3.5 h-3.5" />
+                      <Save className="w-4 h-4" />
                       <span>{savingProfile ? 'Saving...' : 'Save Account'}</span>
                     </button>
                   </div>
@@ -574,8 +583,8 @@ export const ProfilePage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => toggleWishlist(item.id)}
-                          className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md flex items-center justify-center text-white transition-colors"
-                          aria-label="Remove from favourites"
+                          className="absolute top-2.5 right-2.5 w-11 h-11 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md flex items-center justify-center text-white transition-colors"
+                          aria-label={`Remove ${item.name} from favourites`}
                           title="Remove from favourites"
                         >
                           <Heart className="w-4 h-4 fill-red-500 text-red-500" />
@@ -584,7 +593,7 @@ export const ProfilePage: React.FC = () => {
 
                       <div className="p-5 flex-1 flex flex-col justify-between">
                         <div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
                             <span>{item.isVeg ? 'Vegetarian' : 'Non-Veg'}</span>
                             {item.isBestseller && (
                               <>
@@ -603,12 +612,12 @@ export const ProfilePage: React.FC = () => {
                           <h3 className="font-serif text-lg font-bold text-zinc-950 dark:text-zinc-100">
                             {item.name}
                           </h3>
-                          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
+                          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
                             {item.description}
                           </p>
 
                           {item.preparationTime !== undefined && item.preparationTime > 0 && (
-                            <div className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
+                            <div className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
                               <Clock className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                               <span>~{item.preparationTime} min prep</span>
                             </div>
@@ -617,7 +626,7 @@ export const ProfilePage: React.FC = () => {
 
                         <div className="mt-4 pt-3.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                           <div>
-                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">
+                            <span className="text-xs text-zinc-500 dark:text-zinc-400 block font-medium">
                               Price
                             </span>
                             <span className="font-serif text-xl font-bold tabular-nums text-zinc-950 dark:text-white">
@@ -629,9 +638,9 @@ export const ProfilePage: React.FC = () => {
                             type="button"
                             disabled={!item.isAvailable}
                             onClick={() => handleOpenAdd(item)}
-                            className="px-4 py-2.5 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="min-h-[44px] px-4 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <Plus className="w-4 h-4" />
                             <span>{item.isAvailable ? 'Add to Tray' : 'Unavailable'}</span>
                           </button>
                         </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
 import { db, getReadableFirestoreError } from '../../lib/firebase';
 import { UserProfile, Order } from '../../types';
 import { useAuth } from '../../context/AuthContext';
@@ -39,7 +39,7 @@ export const AdminCustomers: React.FC = () => {
 
   useEffect(() => {
     const unsubUsers = onSnapshot(
-      collection(db, 'users'),
+      query(collection(db, 'users'), limit(200)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as UserProfile), uid: d.id }))
@@ -51,7 +51,9 @@ export const AdminCustomers: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load customers:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load customers:', error);
+        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -62,7 +64,7 @@ export const AdminCustomers: React.FC = () => {
     );
 
     const unsubOrders = onSnapshot(
-      collection(db, 'orders'),
+      query(collection(db, 'orders'), limit(200)),
       (snap) => {
         setOrders(
           snap.docs
@@ -71,7 +73,9 @@ export const AdminCustomers: React.FC = () => {
         );
       },
       (error) => {
-        console.error('Failed to load orders for customer count:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load orders for customer count:', error);
+        }
       }
     );
 

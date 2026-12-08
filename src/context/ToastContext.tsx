@@ -46,16 +46,19 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   return (
     <ToastContext.Provider value={{ toasts, showToast, removeToast }}>
       {children}
-      <div className="fixed top-4 sm:top-5 left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2.5 w-[calc(100%-2rem)] max-w-md pointer-events-none">
+      <div
+        aria-live="polite"
+        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-auto md:top-5 left-1/2 -translate-x-1/2 z-[70] flex flex-col items-center gap-2.5 w-[calc(100%-1.5rem)] max-w-md pointer-events-none"
+      >
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, y: -20, scale: 0.95 }}
+              initial={{ opacity: 0, y: 12, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -10, scale: 0.95 }}
+              exit={{ opacity: 0, y: 8, scale: 0.96 }}
               transition={{ duration: 0.2 }}
-              className={`w-full pointer-events-auto p-4 rounded-2xl shadow-2xl border backdrop-blur-md flex items-start gap-3 ${
+              className={`w-full pointer-events-auto p-3.5 sm:p-4 rounded-2xl shadow-xl border backdrop-blur-md flex items-start gap-3 ${
                 toast.type === 'success'
                   ? 'bg-zinc-950/95 border-emerald-500/70 text-white ring-1 ring-emerald-500/30'
                   : toast.type === 'error'
@@ -78,8 +81,9 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
                 )}
               </div>
               <button
+                type="button"
                 onClick={() => removeToast(toast.id)}
-                className="shrink-0 text-zinc-400 hover:text-white transition-colors p-1"
+                className="shrink-0 w-11 h-11 -mr-2 -mt-2 rounded-xl flex items-center justify-center text-zinc-400 hover:text-white transition-colors"
                 aria-label="Close notification"
               >
                 <X className="w-4 h-4" />

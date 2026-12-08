@@ -1,8 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import React, { useState } from 'react';
 import { Coupon } from '../types';
 import { usePageContent } from '../hooks/usePageContent';
+import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { formatNPR } from '../lib/nepalTime';
@@ -13,31 +12,13 @@ import { Link } from 'react-router-dom';
 export const OffersPage: React.FC = () => {
   const { getSection } = usePageContent('offers');
   const headerSec = getSection('header');
-  const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { activeOffers: coupons, loading } = useSiteSettings();
   const { applyCoupon } = useCart();
   const { showToast } = useToast();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  useEffect(() => {
-    const unsub = onSnapshot(
-      collection(db, 'coupons'),
-      (snap) => {
-        const source = snap.docs.map((d) => ({ ...(d.data() as Coupon), id: d.id }));
-        setCoupons(source.filter((c) => c.active));
-        setLoading(false);
-      },
-      (err) => {
-        console.error('Failed to load coupons:', err);
-        setCoupons([]);
-        setLoading(false);
-      }
-    );
-    return () => unsub();
-  }, []);
-
   const handleCopy = (coupon: Coupon) => {
-    navigator.clipboard.writeText(coupon.code);
+    navigator.clipboard.writeText(coupon.code).catch(() => {});
     setCopiedCode(coupon.code);
     applyCoupon(coupon);
     showToast({
@@ -93,7 +74,7 @@ export const OffersPage: React.FC = () => {
                       ? `${coupon.discountValue}% Off Entire Order`
                       : `${formatNPR(coupon.discountValue)} Flat Discount`}
                   </span>
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
                     Expires {coupon.expiryDate || 'Dec 31, 2027'}
                   </span>
                 </div>

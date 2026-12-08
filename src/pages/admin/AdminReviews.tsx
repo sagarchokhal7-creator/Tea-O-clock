@@ -4,7 +4,9 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  limit,
   onSnapshot,
+  query,
   updateDoc,
 } from 'firebase/firestore';
 import { db, getReadableFirestoreError } from '../../lib/firebase';
@@ -30,7 +32,7 @@ export const AdminReviews: React.FC = () => {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'reviews'),
+      query(collection(db, 'reviews'), limit(200)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as Review), id: d.id }))
@@ -42,7 +44,9 @@ export const AdminReviews: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load reviews:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load reviews:', error);
+        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -110,7 +114,7 @@ export const AdminReviews: React.FC = () => {
     if (!replyingReview) return;
     setReplyError('');
 
-    const trimmedReply = replyText.trim();
+    const trimmedReply = replyText.trim().slice(0, 1000);
     if (!trimmedReply) {
       setReplyError('Please enter a reply message before posting.');
       return;
@@ -322,6 +326,7 @@ export const AdminReviews: React.FC = () => {
             <form onSubmit={handleSaveReply} className="space-y-3">
               <textarea
                 rows={4}
+                maxLength={1000}
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 placeholder="Thank the guest for visiting Tea O'Clock Lakeside..."

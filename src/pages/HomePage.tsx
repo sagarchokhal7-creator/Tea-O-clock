@@ -8,9 +8,15 @@ import { useToast } from '../context/ToastContext';
 import { usePageContent } from '../hooks/usePageContent';
 import { formatNPR } from '../lib/nepalTime';
 import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
-import { Coupon, MenuItem, Review, SocialLink } from '../types';
+import {
+  sanitizeExternalUrl,
+  sanitizeGoogleMapsEmbedUrl,
+  sanitizeInternalOrExternalLink,
+} from '../lib/urlSafety';
+import { Coupon, MenuItem, Review } from '../types';
 import { CardSkeleton } from '../components/common/SkeletonLoader';
 import { SmartImage } from '../components/common/SmartImage';
+import { LazyMapEmbed } from '../components/common/LazyMapEmbed';
 import {
   Sparkles,
   ArrowRight,
@@ -23,6 +29,7 @@ import {
   Leaf,
   ChevronRight,
   Plus,
+  Minus,
   Tag,
   Copy,
   Check,
@@ -35,6 +42,9 @@ import {
   Compass,
   Share2,
   ExternalLink,
+  Phone,
+  Navigation,
+  X,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 
@@ -97,16 +107,14 @@ const renderSocialIcon = (platform: string, iconName?: string) => {
 };
 
 export const HomePage: React.FC = () => {
-  const { settings, isOpenStatus } = useSiteSettings();
+  const { settings, socialLinks, activeOffers, isOpenStatus } = useSiteSettings();
   const { addItem, toggleWishlist, isWishlisted, wishlist, applyCoupon, subtotal } = useCart();
   const { showToast } = useToast();
   const { getSection } = usePageContent('home');
   const location = useLocation();
 
   const [featuredItems, setFeaturedItems] = useState<MenuItem[]>([]);
-  const [activeOffers, setActiveOffers] = useState<Coupon[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
@@ -128,22 +136,9 @@ export const HomePage: React.FC = () => {
         setFeaturedItems(featured);
         setLoading(false);
       },
-      (err) => {
-        console.error('Home menuItems listener error:', err);
+      () => {
         setFeaturedItems([]);
         setLoading(false);
-      }
-    );
-
-    const unsubCoupons = onSnapshot(
-      query(collection(db, 'coupons'), limit(20)),
-      (snap) => {
-        const source = snap.docs.map((d) => ({ ...(d.data() as Coupon), id: d.id }));
-        setActiveOffers(source.filter((c) => c.active));
-      },
-      (err) => {
-        console.error('Home coupons listener error:', err);
-        setActiveOffers([]);
       }
     );
 
@@ -159,32 +154,14 @@ export const HomePage: React.FC = () => {
         });
         setReviews(sorted.slice(0, 3));
       },
-      (err) => {
-        console.error('Home reviews listener error:', err);
+      () => {
         setReviews([]);
-      }
-    );
-
-    const unsubSocial = onSnapshot(
-      query(collection(db, 'socialLinks'), limit(20)),
-      (snap) => {
-        const list = snap.docs
-          .map((d) => ({ ...(d.data() as SocialLink), id: d.id }))
-          .filter((l) => l.active)
-          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-        setSocialLinks(list);
-      },
-      (err) => {
-        console.error('Home socialLinks listener error:', err);
-        setSocialLinks([]);
       }
     );
 
     return () => {
       unsubItems();
-      unsubCoupons();
       unsubReviews();
-      unsubSocial();
     };
   }, []);
 
@@ -259,25 +236,26 @@ export const HomePage: React.FC = () => {
   const instagramEntry = socialLinks.find((l) =>
     l.platform.toLowerCase().includes('instagram')
   );
-  const instagramUrl = instagramEntry?.url || 'https://www.instagram.com';
+  const instagramUrl = sanitizeExternalUrl(instagramEntry?.url, 'https://www.instagram.com');
 
   return (
     <div className="space-y-12 sm:space-y-16 pb-20 md:pb-14">
       {/* 1. HERO WELCOME BANNER */}
       {(!heroSection || heroSection.visible !== false) && (
-        <section className="relative min-h-[500px] lg:min-h-[560px] flex items-center justify-center overflow-hidden bg-zinc-950">
+        <section className="relative min-h-[470px] sm:min-h-[530px] lg:min-h-[560px] flex items-center justify-center overflow-hidden bg-zinc-950">
           <div className="absolute inset-0 z-0">
             <SmartImage
               src={heroSection?.imageUrl}
               fallback={RESTAURANT_IMAGES.heroLakeside}
               alt={`${settings.brandName || "Tea O'Clock"} lakeside restaurant terrace overlooking Phewa Lake in Pokhara`}
+              priority
               className="w-full h-full object-cover object-center"
             />
             <div className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/75 to-black/90" />
           </div>
 
-          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 text-center text-white">
-            <p className="text-xs sm:text-sm font-semibold tracking-wider uppercase text-[#FAF3E8] mb-3 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
+          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 text-center text-white">
+            <p className="text-xs sm:text-sm font-semibold tracking-wider uppercase text-[#FAF3E8] mb-2.5 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)]">
               Welcome to {settings.shortLocation || 'Lakeside, Pokhara'}
               {heroSection?.subtitle ? ` · ${heroSection.subtitle}` : ' · Artisanal Tea House & Kitchen'}
             </p>
@@ -286,7 +264,7 @@ export const HomePage: React.FC = () => {
               initial={{ opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4 }}
-              className="font-serif text-4xl sm:text-6xl font-bold tracking-tight text-white leading-[1.08] mb-2.5 drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)] text-balance"
+              className="font-serif text-4xl sm:text-6xl font-bold tracking-tight text-white leading-[1.08] mb-2 drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)] text-balance"
             >
               {settings.brandName || "Tea O'Clock"}
             </motion.h1>
@@ -295,7 +273,7 @@ export const HomePage: React.FC = () => {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.05 }}
-              className="font-serif italic text-xl sm:text-3xl text-[#FDEBD3] mb-4 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] text-balance"
+              className="font-serif italic text-xl sm:text-3xl text-[#FDEBD3] mb-3.5 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)] text-balance"
             >
               {settings.tagline || heroSection?.title || 'Where every sip is a moment'}
             </motion.p>
@@ -304,37 +282,56 @@ export const HomePage: React.FC = () => {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.08 }}
-              className="text-sm sm:text-base text-zinc-100 max-w-2xl mx-auto font-normal leading-relaxed mb-7 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]"
+              className="text-sm sm:text-base text-zinc-100 max-w-2xl mx-auto font-normal leading-relaxed mb-6 drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]"
             >
               {heroSection?.description ||
-                'Experience the harmony of single-estate high-altitude teas from Ilam, hand-crafted Himalayan momos, and serene Phewa Lake sunsets.'}
+                'Experience single-estate high-altitude teas from Ilam, hand-crafted Himalayan momos, and serene Phewa Lake sunsets.'}
             </motion.p>
 
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.12 }}
-              className="flex items-center justify-center"
+              className="flex flex-wrap items-center justify-center gap-3"
             >
               <Link
-                to={heroSection?.buttonLink || '/menu'}
-                className="px-7 py-3.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition-colors inline-flex items-center justify-center gap-2 group whitespace-nowrap shrink-0"
+                to={sanitizeInternalOrExternalLink(heroSection?.buttonLink, '/menu')}
+                className="min-h-[48px] px-7 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition-colors inline-flex items-center justify-center gap-2 group whitespace-nowrap shrink-0"
               >
-                <span>{heroSection?.buttonText || 'Order Online Now'}</span>
+                <span>{heroSection?.buttonText || 'View Menu & Order'}</span>
                 <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
+
+              <a
+                href={sanitizeExternalUrl(
+                  settings.googleMapsUrl,
+                  'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7'
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[48px] px-5 rounded-xl bg-black/55 hover:bg-black/75 text-white border border-white/25 backdrop-blur-md font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <Navigation className="w-4 h-4 text-[#FDEBD3]" />
+                <span>Directions</span>
+              </a>
             </motion.div>
 
-            {/* Open Hours Info */}
-            <div className="mt-7 inline-flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-100 bg-black/55 px-4 py-2 rounded-xl border border-white/15 backdrop-blur-md">
-              <Clock className="w-4 h-4 text-[#FDEBD3]" />
-              <span className="font-semibold text-white">
-                {isOpenStatus.isOpen ? 'Open Now' : 'Currently Closed'}
-              </span>
-              <span className="text-zinc-400" aria-hidden="true">
-                ·
-              </span>
-              <span>{isOpenStatus.message}</span>
+            {/* Open Hours & Trust Cues */}
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-100">
+              <div className="inline-flex items-center gap-2 bg-black/55 px-3.5 py-2 rounded-xl border border-white/15 backdrop-blur-md">
+                <Clock className="w-4 h-4 text-[#FDEBD3] shrink-0" />
+                <span className="font-semibold text-white">
+                  {isOpenStatus.isOpen ? 'Open Now' : 'Currently Closed'}
+                </span>
+                <span className="text-zinc-400" aria-hidden="true">
+                  ·
+                </span>
+                <span>{isOpenStatus.message}</span>
+              </div>
+              <div className="inline-flex items-center gap-1.5 bg-black/55 px-3.5 py-2 rounded-xl border border-white/15 backdrop-blur-md">
+                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                <span className="font-semibold text-white">4.9★ Rated · Cash &amp; QR Pay</span>
+              </div>
             </div>
           </div>
         </section>
@@ -526,8 +523,8 @@ export const HomePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => toggleWishlist(item.id)}
-                        className="absolute top-3 right-3 w-9 h-9 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md flex items-center justify-center text-white transition-colors"
-                        aria-label="Save to favorites"
+                        className="absolute top-2.5 right-2.5 w-11 h-11 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md flex items-center justify-center text-white transition-colors"
+                        aria-label={`Save ${item.name} to favorites`}
                       >
                         <Heart
                           className={`w-4 h-4 ${
@@ -539,7 +536,7 @@ export const HomePage: React.FC = () => {
 
                     <div className="p-5 flex-1 flex flex-col justify-between">
                       <div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
                           <span>{item.isVeg ? 'Vegetarian' : 'Non-Veg'}</span>
                           {item.isBestseller && (
                             <>
@@ -557,11 +554,11 @@ export const HomePage: React.FC = () => {
                         <h3 className="font-serif text-lg font-bold text-zinc-950 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors">
                           {item.name}
                         </h3>
-                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
+                        <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
                           {item.description}
                         </p>
                         {item.preparationTime !== undefined && item.preparationTime > 0 && (
-                          <div className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
+                          <div className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
                             <Clock className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                             <span>~{item.preparationTime} min prep</span>
                           </div>
@@ -570,7 +567,7 @@ export const HomePage: React.FC = () => {
 
                       <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                         <div>
-                          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 block font-medium">
+                          <span className="text-xs text-zinc-500 dark:text-zinc-400 block font-medium">
                             Starting from
                           </span>
                           <span className="font-serif text-xl font-bold tabular-nums text-zinc-950 dark:text-white">
@@ -581,9 +578,9 @@ export const HomePage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleOpenItem(item)}
-                          className="px-4 py-2.5 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                          className="min-h-[44px] px-4 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-4 h-4" />
                           <span>Add to Tray</span>
                         </button>
                       </div>
@@ -724,7 +721,7 @@ export const HomePage: React.FC = () => {
             <a
               href={instagramUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="px-5 py-2.5 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors self-start md:self-auto"
             >
               <Instagram className="w-4 h-4" />
@@ -739,7 +736,7 @@ export const HomePage: React.FC = () => {
                 key={idx}
                 href={instagramUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
               >
                 <SmartImage
@@ -769,18 +766,22 @@ export const HomePage: React.FC = () => {
                 Connect with us across social channels:
               </span>
               <div className="flex flex-wrap items-center gap-2.5">
-                {socialLinks.map((link) => (
-                  <a
-                    key={link.id}
-                    href={link.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 hover:border-red-500 hover:text-red-600 dark:hover:text-red-400 text-xs font-semibold text-zinc-800 dark:text-zinc-200 transition-colors"
-                  >
-                    {renderSocialIcon(link.platform, link.icon)}
-                    <span>{link.platform}</span>
-                  </a>
-                ))}
+                {socialLinks.map((link) => {
+                  const safeHref = sanitizeExternalUrl(link.url, '');
+                  if (!safeHref) return null;
+                  return (
+                    <a
+                      key={link.id}
+                      href={safeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 hover:border-red-500 hover:text-red-600 dark:hover:text-red-400 text-xs font-semibold text-zinc-800 dark:text-zinc-200 transition-colors"
+                    >
+                      {renderSocialIcon(link.platform, link.icon)}
+                      <span>{link.platform}</span>
+                    </a>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -827,10 +828,10 @@ export const HomePage: React.FC = () => {
 
                 <div className="mt-5 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-bold text-zinc-950 dark:text-zinc-200">
+                    <p className="text-sm font-bold text-zinc-950 dark:text-zinc-200">
                       {rev.userName}
                     </p>
-                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400">Verified Diner</p>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400">Verified Diner</p>
                   </div>
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
                 </div>
@@ -864,19 +865,21 @@ export const HomePage: React.FC = () => {
                     : 'Visit Us in Lakeside'}
                 </span>
               </div>
-              <h3 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100 text-balance">
+              <h2 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100 text-balance">
                 {reservationSection?.title &&
                 !/reserv|book\s*table/i.test(reservationSection.title)
                   ? reservationSection.title
                   : 'Experience Phewa Lake Sunset Over Fresh Tea'}
-              </h3>
+              </h2>
               <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
                 {reservationSection?.description &&
                 !/book your|table in seconds|reserv/i.test(reservationSection.description)
                   ? reservationSection.description
                   : 'Whether you are stopping by for morning Ilam tea, handmade momos, or sunset views over Phewa Lake, our lakeside doors are open daily.'}
               </p>
-              <div className="flex flex-wrap gap-3">
+
+              {/* Prominent Call, WhatsApp, Directions & Menu quick actions */}
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
                 <Link
                   to={
                     reservationSection?.buttonLink &&
@@ -884,7 +887,7 @@ export const HomePage: React.FC = () => {
                       ? reservationSection.buttonLink
                       : '/menu'
                   }
-                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+                  className="col-span-2 sm:col-span-1 min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <UtensilsCrossed className="w-4 h-4" />
                   <span>
@@ -895,29 +898,43 @@ export const HomePage: React.FC = () => {
                   </span>
                 </Link>
                 <a
-                  href={settings.googleMapsUrl || 'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7'}
+                  href={`tel:+977${settings.phone || '9864494204'}`}
+                  className="min-h-[44px] px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-200 font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                >
+                  <Phone className="w-4 h-4 text-red-600 dark:text-red-400" />
+                  <span>Call Us</span>
+                </a>
+                <a
+                  href={`https://wa.me/977${settings.whatsapp || settings.phone || '9864494204'}`}
                   target="_blank"
-                  rel="noreferrer"
-                  className="px-5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-200 font-bold text-xs transition-colors flex items-center gap-2 whitespace-nowrap shrink-0"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-200 font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                >
+                  <MessageCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>WhatsApp</span>
+                </a>
+                <a
+                  href={sanitizeExternalUrl(
+                    settings.googleMapsUrl,
+                    'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7'
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="col-span-2 sm:col-span-1 min-h-[44px] px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-200 font-semibold text-sm transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                 >
                   <MapPin className="w-4 h-4 text-red-600 dark:text-red-400" />
-                  <span>{reservationSection?.extra?.directionsButtonText || 'Get Directions'}</span>
+                  <span>{reservationSection?.extra?.directionsButtonText || 'Directions'}</span>
                 </a>
               </div>
             </div>
 
-            <div className="aspect-[4/3] sm:h-80 sm:aspect-auto rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800">
-              <iframe
-                src={settings.mapEmbedUrl}
-                width="100%"
-                height="100%"
-                style={{ border: 0 }}
-                allowFullScreen={false}
-                loading="lazy"
-                referrerPolicy="no-referrer-when-downgrade"
-                title={`${settings.brandName} Location Map`}
-              />
-            </div>
+            <LazyMapEmbed
+              embedSrc={sanitizeGoogleMapsEmbedUrl(settings.mapEmbedUrl, '')}
+              directionsUrl={settings.googleMapsUrl}
+              title={`${settings.brandName || "Tea O'Clock"} Location Map`}
+              address={settings.address || 'Lakeside, Pokhara, Nepal'}
+              heightClassName="aspect-[4/3] sm:h-80 sm:aspect-auto"
+            />
           </div>
         </section>
       )}
@@ -926,12 +943,21 @@ export const HomePage: React.FC = () => {
       {activeModalItem && (
         <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn overflow-y-auto">
           <div className="bg-white dark:bg-zinc-900 max-w-md w-full max-h-[90vh] overflow-y-auto my-auto rounded-2xl p-5 sm:p-6 border border-zinc-200 dark:border-zinc-800 shadow-xl relative">
-            <h3 className="font-serif text-xl font-bold text-zinc-950 dark:text-zinc-100 mb-1">
+            <button
+              type="button"
+              onClick={() => setActiveModalItem(null)}
+              className="absolute top-3 right-3 w-11 h-11 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors"
+              aria-label="Close item dialog"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="font-serif text-xl font-bold text-zinc-950 dark:text-zinc-100 mb-1 pr-10">
               {activeModalItem.name}
             </h3>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-2">{activeModalItem.description}</p>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-2">{activeModalItem.description}</p>
             {activeModalItem.preparationTime !== undefined && activeModalItem.preparationTime > 0 && (
-              <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-600 dark:text-red-400 mb-4 tabular-nums">
+              <p className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 dark:text-red-400 mb-4 tabular-nums">
                 <Clock className="w-3.5 h-3.5" />
                 <span>Estimated preparation: ~{activeModalItem.preparationTime} mins</span>
               </p>
@@ -939,7 +965,7 @@ export const HomePage: React.FC = () => {
 
             {activeModalItem.variants && activeModalItem.variants.length > 0 && (
               <div className="mb-4">
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-2">
+                <label className="text-sm font-bold text-zinc-700 dark:text-zinc-300 block mb-2">
                   Select Size / Style:
                 </label>
                 <div className="space-y-2">
@@ -948,7 +974,7 @@ export const HomePage: React.FC = () => {
                       key={v.name}
                       type="button"
                       onClick={() => setSelectedVariant(v.name)}
-                      className={`w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-colors ${
+                      className={`w-full min-h-[44px] flex items-center justify-between p-3 rounded-xl border text-sm font-semibold transition-colors ${
                         selectedVariant === v.name
                           ? 'border-red-600 bg-red-50 dark:bg-red-950/40 text-zinc-950 dark:text-red-300'
                           : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
@@ -963,7 +989,7 @@ export const HomePage: React.FC = () => {
             )}
 
             <div className="mb-4">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+              <label className="text-sm font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5">
                 Special Requests / Preparation Notes (Optional):
               </label>
               <input
@@ -971,29 +997,31 @@ export const HomePage: React.FC = () => {
                 placeholder="e.g. Less sugar, extra hot, oat milk..."
                 value={itemNote}
                 onChange={(e) => setItemNote(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
               />
             </div>
 
             <div className="flex items-center justify-between mb-6">
-              <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Quantity</span>
-              <div className="flex items-center gap-3 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-1 bg-zinc-50 dark:bg-zinc-800">
+              <span className="text-sm font-bold text-zinc-700 dark:text-zinc-300">Quantity</span>
+              <div className="flex items-center border border-zinc-200 dark:border-zinc-700 rounded-xl bg-zinc-50 dark:bg-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 font-bold"
+                  className="w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
+                  aria-label="Decrease quantity"
                 >
-                  -
+                  <Minus className="w-4 h-4" />
                 </button>
-                <span className="text-sm font-bold tabular-nums min-w-[20px] text-center">
+                <span className="text-sm font-bold tabular-nums min-w-[28px] text-center">
                   {quantity}
                 </span>
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => q + 1)}
-                  className="text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 font-bold"
+                  className="w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white"
+                  aria-label="Increase quantity"
                 >
-                  +
+                  <Plus className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -1002,14 +1030,14 @@ export const HomePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveModalItem(null)}
-                className="flex-1 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300"
+                className="flex-1 min-h-[44px] rounded-xl border border-zinc-300 dark:border-zinc-700 text-sm font-bold text-zinc-700 dark:text-zinc-300"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmAddToCart}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors"
+                className="flex-1 min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-bold transition-colors"
               >
                 Add to Tray
               </button>

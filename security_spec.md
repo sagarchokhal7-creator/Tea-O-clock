@@ -1,12 +1,12 @@
 # Tea O'Clock Security Specification
 
 ## Data Invariants
-1. Admin privilege is strictly restricted to `request.auth.token.email == 'teaoclockpkr@gmail.com'` with `request.auth.token.email_verified == true`.
+1. Admin privilege is strictly restricted to `request.auth.token.email` matching the restaurant admin allowlist with `request.auth.token.email_verified == true`.
 2. Public collections (`siteSettings`, `pages`, `categories`, `menuItems`, `gallery`, `socialLinks`, `coupons`, `faqs`) are world-readable and admin-only writable with strict schema/size checks.
-3. Reviews are publicly readable only when `status == 'approved'`. Authenticated verified users may read their own reviews, create reviews strictly with `status == 'pending'`, and edit only non-moderation fields (`rating`, `title`, `comment`, `photoUrl`) unless `isAdmin()`.
-4. Orders may be created only by verified authenticated users with `userId == request.auth.uid`, `status == 'Pending'`, and `paymentStatus == 'pending'`. Only the owner or admin may read an order; only admin may update or delete orders.
+3. Reviews are publicly readable only when `status == 'approved'`. Authenticated users may read their own reviews, create reviews strictly with `status == 'pending'`, and edit only non-moderation fields (`rating`, `title`, `comment`, `photoUrl`) unless `isAdmin()`.
+4. Orders may be created only by authenticated users with `userId == request.auth.uid`, `status == 'Pending'`, and `paymentStatus == 'pending'`. Only the owner or admin may read an order; only admin may update or delete orders.
 5. Reservations, messages, and subscribers may be created by visitors with strict field allowlists, size bounds, and initial state (`status == 'pending'`, `isRead == false`). Only admin can read, update, or delete them.
-6. User profiles (`users/{userId}`) isolate PII to owner/admin on `get`, admin-only on `list`, and block non-admins from setting or mutating `role`.
+6. User profiles (`users/{userId}`) isolate PII to owner/admin on `get`, admin-only on `list`, allow authenticated owners (`request.auth.uid == userId`) to create `role == 'customer'` profiles and update safe profile/wishlist fields, and block non-admins from setting or mutating `role` or `email`.
 
 ## Dirty Dozen Adversarial Payloads
 1. Unauthenticated write to `siteSettings/main` -> PERMISSION_DENIED

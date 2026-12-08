@@ -6,6 +6,7 @@ import { ImageInput } from '../../components/admin/ImageInput';
 import { mergePageContent } from '../../hooks/usePageContent';
 import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
 import { normalizeImageUrl } from '../../lib/restaurantImages';
+import { sanitizeImageUrl, sanitizeInternalOrExternalLink } from '../../lib/urlSafety';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Save, Eye, EyeOff, Sparkles, Plus, Trash2 } from 'lucide-react';
 
@@ -69,14 +70,21 @@ export const AdminContent: React.FC = () => {
     const normalizedSections = (pageContent.sections || []).map((sec) => {
       const nextSec = { ...sec };
       if (typeof nextSec.imageUrl === 'string') {
-        nextSec.imageUrl = normalizeImageUrl(nextSec.imageUrl);
+        const cleaned = normalizeImageUrl(nextSec.imageUrl);
+        nextSec.imageUrl = cleaned ? sanitizeImageUrl(cleaned) : '';
+      }
+      if (typeof nextSec.buttonLink === 'string' && nextSec.buttonLink.trim()) {
+        nextSec.buttonLink = sanitizeInternalOrExternalLink(nextSec.buttonLink, '#');
       }
       if (nextSec.extra && Array.isArray(nextSec.extra.members)) {
         nextSec.extra = {
           ...nextSec.extra,
           members: nextSec.extra.members.map((m: any) => ({
             ...m,
-            photoUrl: typeof m.photoUrl === 'string' ? normalizeImageUrl(m.photoUrl) : m.photoUrl,
+            photoUrl:
+              typeof m.photoUrl === 'string' && m.photoUrl.trim()
+                ? sanitizeImageUrl(normalizeImageUrl(m.photoUrl))
+                : m.photoUrl,
           })),
         };
       }

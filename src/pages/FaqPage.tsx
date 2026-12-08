@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { FaqItem } from '../types';
 import { usePageContent } from '../hooks/usePageContent';
@@ -15,7 +15,7 @@ export const FaqPage: React.FC = () => {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'faqs'),
+      query(collection(db, 'faqs'), limit(100)),
       (snap) => {
         const source = snap.docs.map((d) => ({ ...(d.data() as FaqItem), id: d.id }));
         const activeList = source
@@ -24,8 +24,7 @@ export const FaqPage: React.FC = () => {
         setFaqs(activeList);
         setLoading(false);
       },
-      (err) => {
-        console.error('Failed to load FAQs:', err);
+      () => {
         setFaqs([]);
         setLoading(false);
       }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
 import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
 import { FaqItem } from '../../types';
 import { useToast } from '../../context/ToastContext';
@@ -19,7 +19,7 @@ export const AdminFaqs: React.FC = () => {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'faqs'),
+      query(collection(db, 'faqs'), limit(100)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as FaqItem), id: d.id }))
@@ -28,7 +28,9 @@ export const AdminFaqs: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load FAQs:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load FAQs:', error);
+        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -44,8 +46,8 @@ export const AdminFaqs: React.FC = () => {
     e.preventDefault();
     setFormError('');
 
-    const question = editingFaq?.question?.trim() || '';
-    const answer = editingFaq?.answer?.trim() || '';
+    const question = (editingFaq?.question?.trim() || '').slice(0, 300);
+    const answer = (editingFaq?.answer?.trim() || '').slice(0, 1500);
 
     if (!question) {
       setFormError('Question is required.');

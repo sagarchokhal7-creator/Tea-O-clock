@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
 import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import { sanitizeExternalUrl } from '../../lib/urlSafety';
 import { SocialLink } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
@@ -19,7 +20,7 @@ export const AdminSocial: React.FC = () => {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'socialLinks'),
+      query(collection(db, 'socialLinks'), limit(50)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as SocialLink), id: d.id }))
@@ -28,7 +29,9 @@ export const AdminSocial: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load social links:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load social links:', error);
+        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -44,15 +47,16 @@ export const AdminSocial: React.FC = () => {
     e.preventDefault();
     setFormError('');
 
-    const platform = editingLink?.platform?.trim() || '';
-    const url = editingLink?.url?.trim() || '';
+    const platform = (editingLink?.platform?.trim() || '').slice(0, 50);
+    const rawUrl = editingLink?.url?.trim() || '';
+    const url = sanitizeExternalUrl(rawUrl);
 
     if (!platform) {
       setFormError('Platform name is required.');
       return;
     }
-    if (!url || !/^https?:\/\//i.test(url)) {
-      setFormError('Please enter a valid URL starting with http:// or https://.');
+    if (!url) {
+      setFormError('Please enter a valid public https:// URL.');
       return;
     }
 
@@ -165,9 +169,9 @@ export const AdminSocial: React.FC = () => {
                   </span>
                 </div>
                 <a
-                  href={link.url}
+                  href={sanitizeExternalUrl(link.url) || '#'}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="text-zinc-400 hover:text-red-600 truncate block mt-0.5"
                 >
                   {link.url}

@@ -5,6 +5,12 @@ import { ImageInput } from '../../components/admin/ImageInput';
 import { DayHours } from '../../types';
 import { getReadableFirestoreError } from '../../lib/firebase';
 import { DEFAULT_SITE_SETTINGS } from '../../lib/seedData';
+import { normalizeImageUrl } from '../../lib/restaurantImages';
+import {
+  sanitizeExternalUrl,
+  sanitizeGoogleMapsEmbedUrl,
+  sanitizeImageUrl,
+} from '../../lib/urlSafety';
 import {
   formatDateTimeInTimezone,
   summarizeOpeningHours,
@@ -89,9 +95,59 @@ export const AdminSettings: React.FC = () => {
       return;
     }
 
+    const rawMapsUrl = (formData.googleMapsUrl || '').trim();
+    const safeMapsUrl = rawMapsUrl ? sanitizeExternalUrl(rawMapsUrl) : '';
+    if (rawMapsUrl && !safeMapsUrl) {
+      showToast({
+        type: 'error',
+        title: 'Invalid Google Maps Link',
+        message: 'Please enter a valid public https:// Google Maps link.',
+      });
+      return;
+    }
+
+    const rawEmbedUrl = (formData.mapEmbedUrl || '').trim();
+    const safeEmbedUrl = rawEmbedUrl ? sanitizeGoogleMapsEmbedUrl(rawEmbedUrl) : '';
+    if (rawEmbedUrl && !safeEmbedUrl) {
+      showToast({
+        type: 'error',
+        title: 'Invalid Google Maps Embed URL',
+        message: 'Embed URL must use https://www.google.com/maps... (or maps.google.com).',
+      });
+      return;
+    }
+
+    const rawLogo = (formData.logoUrl || '').trim();
+    const safeLogo = rawLogo ? sanitizeImageUrl(normalizeImageUrl(rawLogo)) : '';
+    if (rawLogo && !safeLogo) {
+      showToast({
+        type: 'error',
+        title: 'Invalid Logo URL',
+        message: 'Logo URL must be a valid public https:// URL or local /assets path.',
+      });
+      return;
+    }
+
+    const rawQr = (formData.qrPaymentImageUrl || '').trim();
+    const safeQr = rawQr ? sanitizeImageUrl(normalizeImageUrl(rawQr)) : '';
+    if (rawQr && !safeQr) {
+      showToast({
+        type: 'error',
+        title: 'Invalid QR Image URL',
+        message: 'Payment QR URL must be a valid public https:// image URL.',
+      });
+      return;
+    }
+
     try {
       setSaving(true);
-      await updateSettings(formData);
+      await updateSettings({
+        ...formData,
+        googleMapsUrl: safeMapsUrl,
+        mapEmbedUrl: safeEmbedUrl,
+        logoUrl: safeLogo,
+        qrPaymentImageUrl: safeQr,
+      });
       showToast({
         type: 'success',
         title: 'Settings Saved!',

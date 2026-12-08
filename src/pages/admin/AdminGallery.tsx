@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
 import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
 import { GalleryItem } from '../../types';
 import { useToast } from '../../context/ToastContext';
@@ -7,6 +7,7 @@ import { ImageInput } from '../../components/admin/ImageInput';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { SmartImage } from '../../components/common/SmartImage';
 import { normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
+import { sanitizeImageUrl } from '../../lib/urlSafety';
 import { Plus, Trash2, Edit2, Image as ImageIcon, X } from 'lucide-react';
 
 export const AdminGallery: React.FC = () => {
@@ -21,7 +22,7 @@ export const AdminGallery: React.FC = () => {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'gallery'),
+      query(collection(db, 'gallery'), limit(100)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as GalleryItem), id: d.id }))
@@ -30,7 +31,9 @@ export const AdminGallery: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load gallery:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load gallery:', error);
+        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -46,11 +49,11 @@ export const AdminGallery: React.FC = () => {
     e.preventDefault();
     setFormError('');
 
-    const imageUrl = normalizeImageUrl(editingItem?.imageUrl) || '';
-    const caption = editingItem?.caption?.trim() || '';
+    const imageUrl = sanitizeImageUrl(normalizeImageUrl(editingItem?.imageUrl) || '');
+    const caption = (editingItem?.caption?.trim() || '').slice(0, 200);
 
     if (!imageUrl) {
-      setFormError('Please provide a valid image URL.');
+      setFormError('Please provide a valid public https:// image URL.');
       return;
     }
     if (!caption) {

@@ -3,7 +3,9 @@ import {
   collection,
   deleteDoc,
   doc,
+  limit,
   onSnapshot,
+  query,
   setDoc,
   updateDoc,
   writeBatch,
@@ -17,6 +19,7 @@ import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { SmartImage } from '../../components/common/SmartImage';
 import { normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
 import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import { sanitizeImageUrl } from '../../lib/urlSafety';
 import {
   Plus,
   Edit2,
@@ -74,7 +77,7 @@ export const AdminMenu: React.FC = () => {
     };
 
     const unsubCats = onSnapshot(
-      collection(db, 'categories'),
+      query(collection(db, 'categories'), limit(50)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as Category), id: d.id }))
@@ -93,7 +96,7 @@ export const AdminMenu: React.FC = () => {
     );
 
     const unsubItems = onSnapshot(
-      collection(db, 'menuItems'),
+      query(collection(db, 'menuItems'), limit(250)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as MenuItem), id: d.id }))
@@ -134,6 +137,14 @@ export const AdminMenu: React.FC = () => {
       return;
     }
 
+    const rawImageInput = editingItem.imageUrl?.trim() || '';
+    const normalizedImg = normalizeImageUrl(rawImageInput) || '';
+    const safeImageUrl = rawImageInput ? sanitizeImageUrl(normalizedImg) : '';
+    if (rawImageInput && !safeImageUrl) {
+      setItemFormError('Please enter a valid public https:// image URL.');
+      return;
+    }
+
     const itemId =
       editingItem.id ||
       `${editingItem.name
@@ -144,11 +155,11 @@ export const AdminMenu: React.FC = () => {
 
     const newItem: MenuItem = stripUndefined({
       id: itemId,
-      name: editingItem.name.trim(),
-      description: editingItem.description?.trim() || '',
+      name: editingItem.name.trim().slice(0, 150),
+      description: (editingItem.description?.trim() || '').slice(0, 1000),
       categoryId: editingItem.categoryId,
       price: Number(editingItem.price),
-      imageUrl: normalizeImageUrl(editingItem.imageUrl) || '',
+      imageUrl: safeImageUrl,
       isVeg: Boolean(editingItem.isVeg),
       isSpicy: Boolean(editingItem.isSpicy),
       isBestseller: Boolean(editingItem.isBestseller),

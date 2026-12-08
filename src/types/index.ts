@@ -254,3 +254,22 @@ export interface Subscriber {
   createdAt: string;
 }
 
+export type ExpenseCategory =
+  | 'Ingredients & Produce'
+  | 'Tea, Coffee & Dairy'
+  | 'Staff & Payroll'
+  | 'Rent & Utilities'
+  | 'Packaging & Supplies'
+  | 'Marketing & Other';
+
+export interface Expense {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  date: string; // YYYY-MM-DD
+  paymentMethod?: 'cash' | 'bank_qr' | 'card';
+  note?: string;
+  createdAt: string;
+  updatedAt?: string;
+}

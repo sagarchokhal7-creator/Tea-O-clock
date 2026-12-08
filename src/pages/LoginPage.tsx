@@ -4,6 +4,13 @@ import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useToast } from '../context/ToastContext';
 import { SmartImage } from '../components/common/SmartImage';
+import { getReadableFirestoreError } from '../lib/firebase';
+import {
+  getRemainingCooldownSeconds,
+  isSafeRedirectPath,
+  isValidEmail,
+  markClientCooldown,
+} from '../lib/urlSafety';
 import {
   Mail,
   Lock,
@@ -11,7 +18,6 @@ import {
   Phone,
   AlertCircle,
   ArrowRight,
-  MailCheck,
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
@@ -27,7 +33,8 @@ export const LoginPage: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const explicitRedirect = searchParams.get('redirect');
+  const rawRedirect = searchParams.get('redirect');
+  const explicitRedirect = isSafeRedirectPath(rawRedirect) ? rawRedirect : null;
 
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const [email, setEmail] = useState('');
@@ -36,11 +43,10 @@ export const LoginPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [verificationEmail, setVerificationEmail] = useState<string>('');
 
-  // Auto-redirect only if already signed in and verified
+  // Auto-redirect if already signed in
   useEffect(() => {
-    if (user && user.emailVerified) {
+    if (user) {
       navigate(explicitRedirect || (isAdmin ? '/admin' : '/'), { replace: true });
     }
   }, [user, isAdmin, navigate, explicitRedirect]);
@@ -53,21 +59,21 @@ export const LoginPage: React.FC = () => {
       showToast({ type: 'success', title: 'Signed in with Google!' });
       navigate(explicitRedirect || (result.isAdmin ? '/admin' : '/'), { replace: true });
     } catch (err: any) {
-      const code = err.code || '';
-      console.warn('Google sign-in issue:', code || err.message);
-      let msg = err.message || 'Google sign-in could not be completed.';
+      const code = err?.code || '';
+      if (import.meta.env.DEV) {
+        console.warn('Google sign-in issue:', code);
+      }
+      let msg = getReadableFirestoreError(err);
       if (code === 'auth/popup-closed-by-user') {
         msg = 'Google sign-in popup was closed before completing.';
       } else if (code === 'auth/popup-blocked') {
         msg = 'Popup was blocked by your browser. Please allow popups and try again.';
       } else if (code === 'auth/unauthorized-domain') {
-        msg = `This domain (${window.location.hostname}) is not authorized for OAuth in Firebase. Add it in Firebase Console → Authentication → Settings → Authorized domains, or sign in with Email & Password below.`;
+        msg = 'This domain is not authorized for Google sign-in. Please contact support or sign in with email.';
       } else if (code === 'auth/operation-not-allowed') {
-        msg =
-          'Google sign-in is currently disabled in Firebase. Enable Google in Firebase Console → Authentication → Sign-in method.';
+        msg = 'Google sign-in is currently unavailable. Please sign in with email.';
       } else if (code === 'auth/email-not-verified') {
-        setVerificationEmail(email.trim() || 'your email');
-        return;
+        msg = 'Please verify your Google account email before signing in.';
       }
       setErrorMsg(msg);
       showToast({ type: 'error', title: 'Sign-in Failed', message: msg });
@@ -79,29 +85,56 @@ export const LoginPage: React.FC = () => {
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+
+    const cleanedEmail = email.trim();
+    if (!isValidEmail(cleanedEmail)) {
+      setErrorMsg('Please enter a valid email address.');
+      return;
+    }
+
+    if (mode === 'signup') {
+      if (
+        password.length < 8 ||
+        password.length > 128 ||
+        !/[a-zA-Z]/.test(password) ||
+        !/\d/.test(password)
+      ) {
+        setErrorMsg(
+          'Password must be at least 8 characters and include at least one letter and one number.'
+        );
+        return;
+      }
+    }
+
+    const waitSeconds = getRemainingCooldownSeconds('auth_email_submit', 2000);
+    if (waitSeconds > 0) {
+      setErrorMsg(`Please wait ${waitSeconds}s before trying again.`);
+      return;
+    }
+
     setLoading(true);
+    markClientCooldown('auth_email_submit');
 
     try {
       if (mode === 'signin') {
-        const result = await signInWithEmail(email, password);
-        if (!result.verified) {
-          setVerificationEmail(result.email);
-          setPassword('');
-          return;
-        }
+        const result = await signInWithEmail(cleanedEmail, password);
         showToast({ type: 'success', title: 'Welcome back!' });
         navigate(explicitRedirect || (result.isAdmin ? '/admin' : '/'), { replace: true });
       } else if (mode === 'signup') {
-        const result = await signUpWithEmail(email, password, name);
-        setVerificationEmail(result.email);
-        setPassword('');
+        const result = await signUpWithEmail(
+          cleanedEmail,
+          password,
+          name.trim().slice(0, 100),
+          phone.trim().slice(0, 30)
+        );
         showToast({
-          type: 'info',
-          title: 'Verification Email Sent',
-          message: `Please verify ${result.email} before logging in.`,
+          type: 'success',
+          title: 'Account Created!',
+          message: "Your Tea O'Clock profile has been created and saved.",
         });
+        navigate(explicitRedirect || (result.isAdmin ? '/admin' : '/'), { replace: true });
       } else if (mode === 'forgot') {
-        await sendResetEmail(email);
+        await sendResetEmail(cleanedEmail);
         showToast({
           type: 'info',
           title: 'Password Reset Sent',
@@ -110,27 +143,36 @@ export const LoginPage: React.FC = () => {
         setMode('signin');
       }
     } catch (err: any) {
-      const code = err.code || '';
-      console.warn('Email authentication issue:', code || err.message);
-      let msg = err.message || 'Authentication error';
+      const code = err?.code || '';
+      if (import.meta.env.DEV) {
+        console.warn('Email authentication issue:', code);
+      }
+      let msg = getReadableFirestoreError(err);
       if (
         code === 'auth/user-not-found' ||
         code === 'auth/wrong-password' ||
         code === 'auth/invalid-credential' ||
         code === 'auth/invalid-login-credentials'
       ) {
-        msg = 'Email or password is incorrect';
+        msg = 'Email or password is incorrect.';
       } else if (code === 'auth/email-already-in-use') {
-        msg = 'User already exists. Please sign in';
+        msg = 'An account with this email already exists. Please sign in instead.';
       } else if (code === 'auth/weak-password') {
-        msg = 'Password should be at least 6 characters.';
+        msg = 'Password should be at least 8 characters with letters and numbers.';
       } else if (code === 'auth/invalid-email') {
         msg = 'Please enter a valid email address.';
+      } else if (code === 'auth/too-many-requests') {
+        msg = 'Too many attempts. Please wait a moment and try again.';
+      } else if (code === 'auth/network-request-failed') {
+        msg = 'Network error. Please check your internet connection and try again.';
       } else if (code === 'auth/unauthorized-domain') {
-        msg = `This domain (${window.location.hostname}) is not authorized in Firebase. Add it in Firebase Console → Authentication → Settings → Authorized domains.`;
-      } else if (code === 'auth/operation-not-allowed') {
-        msg =
-          'Email/Password sign-in is disabled in Firebase Console. Please use "Continue with Google" above, or enable Email/Password under Firebase Console → Authentication → Sign-in method.';
+        msg = 'This domain is not authorized for authentication. Please contact support.';
+      } else if (
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/configuration-not-found' ||
+        code === 'auth/admin-restricted-operation'
+      ) {
+        msg = 'Email sign-in is currently unavailable. Please contact the administrator.';
       }
       setErrorMsg(msg);
       showToast({ type: 'error', title: 'Authentication Error', message: msg });
@@ -138,39 +180,6 @@ export const LoginPage: React.FC = () => {
       setLoading(false);
     }
   };
-
-  if (verificationEmail) {
-    return (
-      <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
-        <div className="max-w-md w-full bg-white dark:bg-zinc-900 rounded-2xl p-6 sm:p-8 border border-zinc-200/80 dark:border-zinc-800 space-y-6 text-center">
-          <div className="space-y-3">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center justify-center text-red-600 dark:text-red-400">
-              <MailCheck className="w-7 h-7" />
-            </div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-100">
-              Verify Your Email
-            </h1>
-            <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
-              We have sent you a verification email to {verificationEmail}. Please verify it and log in.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              setVerificationEmail('');
-              setErrorMsg('');
-              setMode('signin');
-            }}
-            className="w-full py-3 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs transition-colors active:scale-[0.99] flex items-center justify-center gap-2"
-          >
-            <span>Login</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
@@ -211,7 +220,7 @@ export const LoginPage: React.FC = () => {
           type="button"
           onClick={handleGoogleSignIn}
           disabled={loading}
-          className="w-full py-3 px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-200 font-semibold text-xs flex items-center justify-center gap-3 transition-colors active:scale-[0.99]"
+          className="w-full min-h-[48px] px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-200 font-semibold text-sm flex items-center justify-center gap-3 transition-colors active:scale-[0.99]"
         >
           {/* Google G icon */}
           <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -237,44 +246,47 @@ export const LoginPage: React.FC = () => {
 
         <div className="flex items-center gap-3">
           <div className="h-px bg-zinc-200 dark:bg-zinc-800 flex-1" />
-          <span className="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">
+          <span className="text-xs uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-semibold">
             Or with email
           </span>
           <div className="h-px bg-zinc-200 dark:bg-zinc-800 flex-1" />
         </div>
 
         {/* Email & Password Form */}
-        <form onSubmit={handleEmailSubmit} className="space-y-4 text-xs">
+        <form onSubmit={handleEmailSubmit} className="space-y-4 text-sm">
           {mode === 'signup' && (
             <>
               <div>
-                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
                   Full Name:
                 </label>
                 <div className="relative">
                   <UserIcon className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    autoComplete="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Sagar Chokhal"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                    className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
                   Mobile Number (Optional):
                 </label>
                 <div className="relative">
                   <Phone className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="tel"
+                    autoComplete="tel"
+                    inputMode="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="9864494204"
-                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                    className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                   />
                 </div>
               </div>
@@ -282,31 +294,36 @@ export const LoginPage: React.FC = () => {
           )}
 
           <div>
-            <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+            <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">
               Email Address:
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="email"
+                autoComplete="email"
+                inputMode="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@example.com"
                 required
-                className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
               />
             </div>
           </div>
 
           {mode !== 'forgot' && (
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-bold text-zinc-700 dark:text-zinc-300">Password:</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300 text-sm">Password:</label>
                 {mode === 'signin' && (
                   <button
                     type="button"
-                    onClick={() => setMode('forgot')}
-                    className="text-red-600 dark:text-red-400 hover:underline text-[11px]"
+                    onClick={() => {
+                      setErrorMsg('');
+                      setMode('forgot');
+                    }}
+                    className="text-red-600 dark:text-red-400 hover:underline text-xs py-1 font-medium"
                   >
                     Forgot password?
                   </button>
@@ -316,21 +333,28 @@ export const LoginPage: React.FC = () => {
                 <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
                   required
-                  minLength={6}
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  minLength={mode === 'signup' ? 8 : 6}
+                  maxLength={128}
+                  className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                 />
               </div>
+              {mode === 'signup' && (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5">
+                  Use at least 8 characters with letters and numbers.
+                </p>
+              )}
             </div>
           )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs transition-colors active:scale-[0.99] flex items-center justify-center gap-2"
+            className="w-full min-h-[48px] rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-sm transition-colors active:scale-[0.99] flex items-center justify-center gap-2"
           >
             <span>
               {loading
@@ -346,14 +370,17 @@ export const LoginPage: React.FC = () => {
         </form>
 
         {/* Mode Toggle Footer */}
-        <div className="text-center text-xs text-zinc-500 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+        <div className="text-center text-sm text-zinc-600 dark:text-zinc-400 pt-2 border-t border-zinc-100 dark:border-zinc-800">
           {mode === 'signin' ? (
             <p>
-              Don't have an account yet?{' '}
+              Don&apos;t have an account yet?{' '}
               <button
                 type="button"
-                onClick={() => setMode('signup')}
-                className="font-bold text-red-600 dark:text-red-400 hover:underline"
+                onClick={() => {
+                  setErrorMsg('');
+                  setMode('signup');
+                }}
+                className="font-bold text-red-600 dark:text-red-400 hover:underline py-2 px-1"
               >
                 Sign Up
               </button>
@@ -363,8 +390,11 @@ export const LoginPage: React.FC = () => {
               Already registered?{' '}
               <button
                 type="button"
-                onClick={() => setMode('signin')}
-                className="font-bold text-red-600 dark:text-red-400 hover:underline"
+                onClick={() => {
+                  setErrorMsg('');
+                  setMode('signin');
+                }}
+                className="font-bold text-red-600 dark:text-red-400 hover:underline py-2 px-1"
               >
                 Sign In
               </button>

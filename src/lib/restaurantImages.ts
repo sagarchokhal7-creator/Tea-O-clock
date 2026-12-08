@@ -5,6 +5,12 @@ import himalayanMomo from '../assets/images/himalayan_momo_dining_1796626126564.
 import lakesideBalcony from '../assets/images/lakeside_balcony_dining_1796626127031.jpg';
 import teaCraftsmanship from '../assets/images/chef_tea_craftsmanship_1796626127522.jpg';
 
+import {
+  isSafeLocalAssetPath,
+  isValidHttpsUrl,
+  sanitizeImageUrl,
+} from './urlSafety';
+
 export const RESTAURANT_IMAGES = {
   heroLakeside,
   aboutTeaGarden,
@@ -35,22 +41,27 @@ export function cleanRawImageInput(raw?: string): string {
   text = text.replace(/^["'<]+|["'>]+$/g, '').trim();
   if (!text) return '';
 
-  // Keep data URLs, blob URLs, and relative asset paths intact
-  if (
-    text.startsWith('data:') ||
-    text.startsWith('blob:') ||
-    text.startsWith('/') ||
-    text.startsWith('./') ||
-    text.startsWith('../')
-  ) {
+  // Explicitly block dangerous schemes (javascript:, data:, blob:, vbscript:, file:)
+  if (/^(javascript|data|vbscript|file|blob):/i.test(text)) {
+    return '';
+  }
+
+  // Allow safe Vite/public local asset paths only (reject directory traversal or protocol-relative paths)
+  if (text.startsWith('/')) {
     if (text.startsWith('//')) {
-      return `https:${text}`;
+      const upgraded = `https:${text}`;
+      return isValidHttpsUrl(upgraded) ? upgraded : '';
     }
-    return text;
+    return isSafeLocalAssetPath(text) ? text : '';
+  }
+
+  // Upgrade http:// links to https:// safely
+  if (/^http:\/\//i.test(text)) {
+    text = `https://${text.slice(7)}`;
   }
 
   // Prepend https:// if user pasted a domain path without protocol
-  if (!/^https?:\/\//i.test(text)) {
+  if (!/^https:\/\//i.test(text)) {
     if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$|\?)/i.test(text)) {
       text = `https://${text}`;
     }
@@ -62,33 +73,37 @@ export function cleanRawImageInput(raw?: string): string {
 /**
  * Converts common share/viewer links (Google Drive, Dropbox, Google Images, Bing Images,
  * Imgur page URLs, Pexels photo pages, GitHub blobs, Wikimedia File pages, YouTube, Giphy, etc.)
- * into direct renderable image URLs. Preserves direct image URLs and local paths as-is.
+ * into direct renderable HTTPS image URLs while blocking dangerous schemes and internal hosts.
  */
 export function normalizeImageUrl(raw?: string, depth = 0): string {
   const cleaned = cleanRawImageInput(raw);
   if (!cleaned) return '';
 
-  if (
-    cleaned.startsWith('data:') ||
-    cleaned.startsWith('blob:') ||
-    cleaned.startsWith('/') ||
-    cleaned.startsWith('./') ||
-    cleaned.startsWith('../')
-  ) {
+  if (isSafeLocalAssetPath(cleaned)) {
     return cleaned;
   }
 
-  if (depth > 3) return cleaned;
+  if (depth > 3) {
+    return isValidHttpsUrl(cleaned) ? cleaned : '';
+  }
 
   let parsed: URL;
   try {
     parsed = new URL(cleaned);
   } catch {
-    return cleaned;
+    return '';
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return '';
   }
 
   const host = parsed.hostname.toLowerCase();
   const path = parsed.pathname;
+
+  if (!isValidHttpsUrl(cleaned)) {
+    return '';
+  }
 
   // 1. Google Images search result (google.*/imgres?imgurl=...) or redirect (google.*/url?url=...)
   if (host.includes('google.') && path.includes('/imgres')) {
@@ -204,26 +219,22 @@ export function normalizeImageUrl(raw?: string, depth = 0): string {
 
 export function resolveRestaurantImage(url: string | undefined, fallback: string): string {
   const normalized = normalizeImageUrl(url);
-  if (!normalized) {
-    return fallback;
-  }
-  return normalized;
+  return sanitizeImageUrl(normalized, fallback) || fallback;
 }
 
 export function getProxiedImageUrl(url: string): string {
-  if (!/^https?:\/\//i.test(url)) return url;
+  if (!isValidHttpsUrl(url)) return '';
   if (url.includes('wsrv.nl/') || url.includes('images.weserv.nl/')) return url;
-  return `https://wsrv.nl/?url=${encodeURIComponent(url)}`;
+  return `https://wsrv.nl/?url=${encodeURIComponent(url)}&output=webp`;
 }
 
 export function isWebpageShareLink(url: string): boolean {
-  if (!/^https?:\/\//i.test(url)) return false;
+  if (!isValidHttpsUrl(url)) return false;
   try {
     const parsed = new URL(url);
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname.toLowerCase();
 
-    // Direct image extensions rarely need page extraction
     if (/\.(jpg|jpeg|png|webp|gif|avif|svg|bmp|ico)(\?|$)/i.test(path)) {
       return false;
     }
@@ -247,7 +258,7 @@ export function isWebpageShareLink(url: string): boolean {
 }
 
 export async function extractDirectImageFromPage(pageUrl: string): Promise<string | null> {
-  if (!/^https?:\/\//i.test(pageUrl)) return null;
+  if (!isValidHttpsUrl(pageUrl)) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
   try {
@@ -259,7 +270,8 @@ export async function extractDirectImageFromPage(pageUrl: string): Promise<strin
     const json = await res.json();
     const extracted = json?.data?.image?.url || json?.data?.logo?.url;
     if (typeof extracted === 'string' && extracted.trim()) {
-      return normalizeImageUrl(extracted.trim());
+      const normalized = normalizeImageUrl(extracted.trim());
+      return isValidHttpsUrl(normalized) ? normalized : null;
     }
     return null;
   } catch {

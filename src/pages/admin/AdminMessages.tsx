@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
 import { db, getReadableFirestoreError } from '../../lib/firebase';
 import { Message, Subscriber } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { formatDateTimeInTimezone, getRestaurantDateISO } from '../../lib/nepalTime';
+import { downloadCsvSafely } from '../../lib/urlSafety';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Mail, Phone, Trash2, CheckCircle2, Users, Download, Search } from 'lucide-react';
@@ -28,7 +29,7 @@ export const AdminMessages: React.FC = () => {
 
   useEffect(() => {
     const unsubMsgs = onSnapshot(
-      collection(db, 'messages'),
+      query(collection(db, 'messages'), limit(200)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as Message), id: d.id }))
@@ -40,7 +41,9 @@ export const AdminMessages: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load messages:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load messages:', error);
+        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -51,7 +54,7 @@ export const AdminMessages: React.FC = () => {
     );
 
     const unsubSubs = onSnapshot(
-      collection(db, 'subscribers'),
+      query(collection(db, 'subscribers'), limit(500)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as Subscriber), id: d.id }))
@@ -63,7 +66,9 @@ export const AdminMessages: React.FC = () => {
         setLoadingSubs(false);
       },
       (error) => {
-        console.error('Failed to load subscribers:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load subscribers:', error);
+        }
         setLoadingSubs(false);
       }
     );
@@ -129,23 +134,11 @@ export const AdminMessages: React.FC = () => {
 
   const handleExportSubscribersCSV = () => {
     if (subscribers.length === 0) return;
-    const headers = ['Email', 'SubscribedAt'];
-    const rows = subscribers.map((s) => [
-      `"${(s.email || '').replace(/"/g, '""')}"`,
-      s.createdAt || '',
-    ]);
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const link = document.createElement('a');
-    link.setAttribute('href', encodeURI(csvContent));
-    link.setAttribute(
-      'download',
-      `tea_oclock_subscribers_${getRestaurantDateISO(0, settings.timezone)}.csv`
+    downloadCsvSafely(
+      `tea_oclock_subscribers_${getRestaurantDateISO(0, settings.timezone)}.csv`,
+      ['Email', 'SubscribedAt'],
+      subscribers.map((s) => [s.email || '', s.createdAt || ''])
     );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   };
 
   const unreadCount = messages.filter((m) => !m.isRead).length;

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
 import { Order, OrderStatus } from '../../types';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { formatNPR, formatDateTimeInTimezone } from '../../lib/nepalTime';
 import { db, getReadableFirestoreError } from '../../lib/firebase';
+import { downloadCsvSafely } from '../../lib/urlSafety';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import {
   ShoppingBag,
@@ -66,7 +67,7 @@ export const AdminOrders: React.FC = () => {
 
   useEffect(() => {
     const unsubscribe = onSnapshot(
-      collection(db, 'orders'),
+      query(collection(db, 'orders'), limit(200)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as Order), id: d.id }))
@@ -265,27 +266,22 @@ export const AdminOrders: React.FC = () => {
     ];
     const rows = orders.map((o) => [
       o.id,
-      `"${formatDateTimeInTimezone(o.createdAt, { timezone: settings.timezone, timeFormat: settings.timeFormat })}"`,
-      `"${o.customerName.replace(/"/g, '""')}"`,
+      formatDateTimeInTimezone(o.createdAt, { timezone: settings.timezone, timeFormat: settings.timeFormat }),
+      o.customerName,
       o.customerPhone,
       o.orderType,
-      `"${(o.tableNo || o.deliveryAddress || '').replace(/"/g, '""')}"`,
+      o.tableNo || o.deliveryAddress || '',
       o.total,
       o.status,
       o.paymentMethod,
-      `"${(o.notes || '').replace(/"/g, '""')}"`,
+      o.notes || '',
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `tea_oclock_orders_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsvSafely(
+      `tea_oclock_orders_${new Date().toISOString().slice(0, 10)}.csv`,
+      headers,
+      rows
+    );
   };
 
   const filteredOrders = orders.filter((o) => {

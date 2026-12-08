@@ -83,7 +83,7 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Hydrate & merge user's saved favorites from Firestore profile on sign-in
   useEffect(() => {
-    if (!user || !user.emailVerified) {
+    if (!user) {
       syncedUidRef.current = null;
       return;
     }
@@ -247,7 +247,7 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
     }
 
-    if (user && user.emailVerified) {
+    if (user) {
       updateDoc(doc(db, 'users', user.uid), { wishlist: nextWishlist })
         .then(() => refreshProfile())
         .catch((err) => {

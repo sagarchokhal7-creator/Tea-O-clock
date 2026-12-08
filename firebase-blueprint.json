@@ -239,11 +239,13 @@
       "description": "User profile with role, phone, and wishlist",
       "type": "object",
       "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 100 },
         "email": { "type": "string", "maxLength": 100 },
         "phone": { "type": "string", "maxLength": 30 },
         "photoURL": { "type": "string", "maxLength": 4000 },
         "role": { "type": "string", "maxLength": 20 },
+        "wishlist": { "type": "array" },
         "createdAt": { "type": "string" }
       },
       "required": ["email", "role"]
@@ -260,6 +262,22 @@
         "createdAt": { "type": "string" }
       },
       "required": ["question", "answer", "active"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Restaurant operating expense record for profit reporting",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 60 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "paymentMethod": { "type": "string", "maxLength": 20 },
+        "note": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["title", "category", "amount", "date", "createdAt"]
     }
   },
   "firestore": {
@@ -318,6 +336,10 @@
     "/users/{userId}": {
       "schema": "UserProfile",
       "description": "User account profiles"
+    },
+    "/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Admin operating expenses for profit reports"
     }
   }
 }

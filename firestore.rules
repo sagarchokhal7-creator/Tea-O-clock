@@ -36,6 +36,38 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isSafeUrl(url) {
+      return url is string &&
+        url.size() <= 4000 &&
+        (
+          url.matches('^https://[^\\s"\'<>]+$') ||
+          url.matches('^/(assets|src/assets)/[a-zA-Z0-9_./-]+$')
+        );
+    }
+
+    function isSafeOptionalUrl(data, field) {
+      return !(field in data) || data[field] == '' || isSafeUrl(data[field]);
+    }
+
+    function isSafeHttpsUrl(url, maxLen) {
+      return url is string &&
+        url.size() <= maxLen &&
+        url.matches('^https://[^\\s"\'<>]+$');
+    }
+
+    function isValidGoogleMapsEmbed(url) {
+      return url is string &&
+        url.size() <= 1500 &&
+        url.matches('^https://(www\\.|maps\\.)?google\\.com/maps[^\\s"\'<>]*$');
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 120 &&
+        email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
     function isValidSiteSettings(data) {
       return data.keys().hasAll(['brandName', 'phone', 'email', 'address']) &&
         data.keys().hasOnly([
@@ -56,15 +88,15 @@ service cloud.firestore {
         ]) &&
         data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 100 &&
         data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 30 &&
-        data.email is string && data.email.size() >= 1 && data.email.size() <= 100 &&
+        isValidEmail(data.email) &&
         data.address is string && data.address.size() >= 1 && data.address.size() <= 200 &&
         (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
         (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 30)) &&
-        (!('googleMapsUrl' in data) || (data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500)) &&
-        (!('mapEmbedUrl' in data) || (data.mapEmbedUrl is string && data.mapEmbedUrl.size() <= 1000)) &&
+        (!('googleMapsUrl' in data) || data.googleMapsUrl == '' || isSafeHttpsUrl(data.googleMapsUrl, 500)) &&
+        (!('mapEmbedUrl' in data) || data.mapEmbedUrl == '' || isValidGoogleMapsEmbed(data.mapEmbedUrl)) &&
         (!('currency' in data) || (data.currency is string && data.currency.size() <= 10)) &&
-        (!('qrPaymentImageUrl' in data) || (data.qrPaymentImageUrl is string && data.qrPaymentImageUrl.size() <= 4000)) &&
-        (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() <= 4000)) &&
+        isSafeOptionalUrl(data, 'qrPaymentImageUrl') &&
+        isSafeOptionalUrl(data, 'logoUrl') &&
         (!('shortLocation' in data) || (data.shortLocation is string && data.shortLocation.size() <= 100)) &&
         (!('footerBio' in data) || (data.footerBio is string && data.footerBio.size() <= 500)) &&
         (!('newsletterTitle' in data) || (data.newsletterTitle is string && data.newsletterTitle.size() <= 100)) &&
@@ -145,7 +177,7 @@ service cloud.firestore {
         data.categoryId is string && data.categoryId.size() >= 1 && data.categoryId.size() <= 100 &&
         data.price is number && data.price >= 0 && data.price <= 100000 &&
         (!('variants' in data) || (data.variants is list && data.variants.size() <= 20)) &&
-        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 4000)) &&
+        isSafeOptionalUrl(data, 'imageUrl') &&
         (!('isVeg' in data) || data.isVeg is bool) &&
         (!('isSpicy' in data) || data.isSpicy is bool) &&
         (!('isBestseller' in data) || data.isBestseller is bool) &&
@@ -168,7 +200,7 @@ service cloud.firestore {
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
         data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 30 &&
-        (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 100)) &&
+        (!('customerEmail' in data) || data.customerEmail == '' || isValidEmail(data.customerEmail)) &&
         data.orderType in ['dine-in', 'takeaway', 'delivery'] &&
         (!('tableNo' in data) || (data.tableNo is string && data.tableNo.size() <= 50)) &&
         (!('deliveryAddress' in data) || (data.deliveryAddress is string && data.deliveryAddress.size() <= 300)) &&
@@ -200,11 +232,11 @@ service cloud.firestore {
         (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
         data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
-        (!('userPhoto' in data) || (data.userPhoto is string && data.userPhoto.size() <= 4000)) &&
+        isSafeOptionalUrl(data, 'userPhoto') &&
         data.rating is number && data.rating >= 1 && data.rating <= 5 &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
-        data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 1000 &&
-        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 4000)) &&
+        data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 2000 &&
+        isSafeOptionalUrl(data, 'photoUrl') &&
         data.status in ['pending', 'approved', 'hidden'] &&
         (!('reply' in data) || (data.reply is string && data.reply.size() <= 1000)) &&
         (!('isFeatured' in data) || data.isFeatured is bool) &&
@@ -231,10 +263,10 @@ service cloud.firestore {
         data.keys().hasOnly(['id', 'name', 'email', 'phone', 'subject', 'message', 'isRead', 'createdAt']) &&
         (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+        isValidEmail(data.email) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
         (!('subject' in data) || (data.subject is string && data.subject.size() <= 150)) &&
-        data.message is string && data.message.size() >= 1 && data.message.size() <= 1500 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2000 &&
         data.isRead is bool &&
         (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
     }
@@ -260,7 +292,7 @@ service cloud.firestore {
       return data.keys().hasAll(['imageUrl', 'caption']) &&
         data.keys().hasOnly(['id', 'imageUrl', 'caption', 'category', 'sortOrder', 'createdAt']) &&
         (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
-        data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 4000 &&
+        isSafeUrl(data.imageUrl) &&
         data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 200 &&
         (!('category' in data) || data.category in ['tea', 'food', 'ambience', 'lake_view']) &&
         (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
@@ -272,7 +304,7 @@ service cloud.firestore {
         data.keys().hasOnly(['id', 'platform', 'url', 'icon', 'sortOrder', 'active']) &&
         (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
         data.platform is string && data.platform.size() >= 1 && data.platform.size() <= 50 &&
-        data.url is string && data.url.size() >= 1 && data.url.size() <= 500 &&
+        isSafeHttpsUrl(data.url, 500) &&
         (!('icon' in data) || (data.icon is string && data.icon.size() <= 50)) &&
         (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
         data.active is bool;
@@ -281,7 +313,7 @@ service cloud.firestore {
     function isValidSubscriber(data) {
       return data.keys().hasAll(['email']) &&
         data.keys().hasOnly(['email', 'createdAt']) &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+        isValidEmail(data.email) &&
         (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
     }
 
@@ -301,12 +333,39 @@ service cloud.firestore {
         data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'photoURL', 'role', 'wishlist', 'createdAt']) &&
         (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
         (!('name' in data) || (data.name is string && data.name.size() <= 100)) &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 100 &&
+        isValidEmail(data.email) &&
         (!('phone' in data) || (data.phone is string && data.phone.size() <= 30)) &&
-        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 4000)) &&
+        isSafeOptionalUrl(data, 'photoURL') &&
         data.role in ['customer', 'admin', 'staff'] &&
-        (!('wishlist' in data) || (data.wishlist is list && data.wishlist.size() <= 200)) &&
+        (!('wishlist' in data) || (
+          data.wishlist is list &&
+          data.wishlist.size() <= 200 &&
+          (data.wishlist.size() == 0 || (data.wishlist[0] is string && data.wishlist[0].size() <= 128))
+        )) &&
         (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll(['title', 'category', 'amount', 'date', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'category', 'amount', 'date', 'paymentMethod', 'note', 'createdAt', 'updatedAt'
+        ]) &&
+        (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 150 &&
+        data.category in [
+          'Ingredients & Produce',
+          'Tea, Coffee & Dairy',
+          'Staff & Payroll',
+          'Rent & Utilities',
+          'Packaging & Supplies',
+          'Marketing & Other'
+        ] &&
+        data.amount is number && data.amount >= 0 && data.amount <= 10000000 &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        (!('paymentMethod' in data) || data.paymentMethod in ['cash', 'bank_qr', 'card']) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 400)) &&
+        data.createdAt is string && data.createdAt.size() <= 50 &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
     }
 
     // Site settings & theme
@@ -351,9 +410,9 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(linkId);
     }
 
-    // Coupons
+    // Coupons (visitors can only read active coupons; admins manage all)
     match /coupons/{couponId} {
-      allow read: if true;
+      allow read: if isAdmin() || existing().active == true;
       allow create, update: if isAdmin() && isValidId(couponId) && isValidCoupon(incoming());
       allow delete: if isAdmin() && isValidId(couponId);
     }
@@ -365,18 +424,18 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(faqId);
     }
 
-    // Reviews: approved are public; verified users can view/manage their own; admin manages all
+    // Reviews: approved are public; authenticated users can view/manage their own; admin manages all
     match /reviews/{reviewId} {
       allow get: if existing().status == 'approved' || isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
       allow list: if existing().status == 'approved' || isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
       allow create: if isValidId(reviewId) && isValidReview(incoming()) && (
         isAdmin() ||
-        (isVerifiedUser() && incoming().userId == request.auth.uid && incoming().status == 'pending' && !('reply' in incoming()) && !('isFeatured' in incoming()))
+        (isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'pending' && !('reply' in incoming()) && !('isFeatured' in incoming()))
       );
       allow update: if isValidId(reviewId) && isValidReview(incoming()) && (
         isAdmin() ||
         (
-          isVerifiedUser() &&
+          isSignedIn() &&
           existing().userId == request.auth.uid &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt &&
@@ -385,14 +444,14 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'title', 'comment', 'photoUrl'])
         )
       );
-      allow delete: if isValidId(reviewId) && (isAdmin() || (isVerifiedUser() && existing().userId == request.auth.uid));
+      allow delete: if isValidId(reviewId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
     }
 
-    // Orders: verified customers create and read their own; admin has full access
+    // Orders: authenticated customers create and read their own; admin has full access
     match /orders/{orderId} {
       allow get: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
       allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isValidId(orderId) &&
         isValidOrder(incoming()) &&
         incoming().userId == request.auth.uid &&
@@ -427,12 +486,13 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerifiedUser() &&
+      allow create: if isSignedIn() &&
         isValidId(userId) &&
         request.auth.uid == userId &&
         isValidUserProfile(incoming()) &&
+        (!('uid' in incoming()) || incoming().uid == request.auth.uid) &&
         (incoming().role == 'customer' || isAdmin());
-      allow update: if isVerifiedUser() &&
+      allow update: if isSignedIn() &&
         isValidId(userId) &&
         isValidUserProfile(incoming()) && (
           isAdmin() ||
@@ -440,10 +500,18 @@ service cloud.firestore {
             request.auth.uid == userId &&
             incoming().role == existing().role &&
             incoming().email == existing().email &&
+            (!('uid' in incoming()) || !('uid' in existing()) || incoming().uid == existing().uid) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'photoURL', 'wishlist'])
           )
         );
       allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // Admin expenses for financial and profit reporting
+    match /expenses/{expenseId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(expenseId) && isValidExpense(incoming());
+      allow delete: if isAdmin() && isValidId(expenseId);
     }
   }
 }

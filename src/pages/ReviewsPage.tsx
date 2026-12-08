@@ -5,6 +5,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  limit,
   onSnapshot,
   query,
   updateDoc,
@@ -20,7 +21,12 @@ import { TableSkeleton } from '../components/common/SkeletonLoader';
 import { Review } from '../types';
 import { usePageContent } from '../hooks/usePageContent';
 import { SmartImage } from '../components/common/SmartImage';
-import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
+import { RESTAURANT_IMAGES, normalizeImageUrl } from '../lib/restaurantImages';
+import {
+  getRemainingCooldownSeconds,
+  isValidImageUrl,
+  markClientCooldown,
+} from '../lib/urlSafety';
 import {
   Star,
   Trash2,
@@ -55,30 +61,35 @@ export const ReviewsPage: React.FC = () => {
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    const qApproved = query(collection(db, 'reviews'), where('status', '==', 'approved'));
+    const qApproved = query(
+      collection(db, 'reviews'),
+      where('status', '==', 'approved'),
+      limit(50)
+    );
     const unsubApproved = onSnapshot(
       qApproved,
       (snap) => {
         setApprovedReviews(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
         setLoading(false);
       },
-      (err) => {
-        console.error('Failed to load approved reviews:', err);
+      () => {
         setLoading(false);
       }
     );
 
     let unsubOwn: (() => void) | undefined;
     if (user) {
-      const qOwn = query(collection(db, 'reviews'), where('userId', '==', user.uid));
+      const qOwn = query(
+        collection(db, 'reviews'),
+        where('userId', '==', user.uid),
+        limit(20)
+      );
       unsubOwn = onSnapshot(
         qOwn,
         (snap) => {
           setOwnReviews(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
         },
-        (err) => {
-          console.error('Failed to load user own reviews:', err);
-        }
+        () => {}
       );
     } else {
       setOwnReviews([]);
@@ -137,16 +148,40 @@ export const ReviewsPage: React.FC = () => {
       return;
     }
 
+    const waitSeconds = getRemainingCooldownSeconds('review_submit', 10000);
+    if (waitSeconds > 0 && !editingReviewId) {
+      showToast({
+        type: 'info',
+        title: 'Please wait a moment',
+        message: `You can post another review in ${waitSeconds}s.`,
+      });
+      return;
+    }
+
+    const rawPhoto = photoUrl.trim();
+    const normalizedPhoto = rawPhoto ? normalizeImageUrl(rawPhoto) : '';
+    if (rawPhoto && !isValidImageUrl(normalizedPhoto)) {
+      showToast({
+        type: 'error',
+        title: 'Invalid Photo URL',
+        message: 'Please enter a valid HTTPS image URL (e.g. https://i.imgur.com/...).',
+      });
+      return;
+    }
+
     try {
       setIsSubmitting(true);
-      const trimmedPhoto = photoUrl.trim();
+      const safeTitle = title.trim().slice(0, 150);
+      const safeComment = comment.trim().slice(0, 2000);
+      const safeUserPhoto =
+        user.photoURL && isValidImageUrl(user.photoURL) ? user.photoURL : undefined;
 
       if (editingReviewId) {
         await updateDoc(doc(db, 'reviews', editingReviewId), {
           rating,
-          title: title.trim(),
-          comment: comment.trim(),
-          photoUrl: trimmedPhoto || deleteField(),
+          title: safeTitle,
+          comment: safeComment,
+          photoUrl: normalizedPhoto || deleteField(),
         });
         showToast({
           type: 'success',
@@ -157,18 +192,23 @@ export const ReviewsPage: React.FC = () => {
       } else {
         const newReviewPayload = stripUndefined({
           userId: user.uid,
-          userName:
-            user.displayName || profile?.name || user.email?.split('@')[0] || 'Lakeside Guest',
-          ...(user.photoURL ? { userPhoto: user.photoURL } : {}),
+          userName: (
+            user.displayName ||
+            profile?.name ||
+            user.email?.split('@')[0] ||
+            'Lakeside Guest'
+          ).slice(0, 100),
+          ...(safeUserPhoto ? { userPhoto: safeUserPhoto } : {}),
           rating,
-          title: title.trim(),
-          comment: comment.trim(),
-          ...(trimmedPhoto ? { photoUrl: trimmedPhoto } : {}),
+          title: safeTitle,
+          comment: safeComment,
+          ...(normalizedPhoto ? { photoUrl: normalizedPhoto } : {}),
           status: isAdmin ? 'approved' : 'pending',
           createdAt: new Date().toISOString(),
         });
 
         await addDoc(collection(db, 'reviews'), newReviewPayload);
+        markClientCooldown('review_submit');
         showToast({
           type: 'success',
           title: isAdmin ? 'Review Published!' : 'Review Submitted for Approval!',
@@ -350,7 +390,7 @@ export const ReviewsPage: React.FC = () => {
                                 />
                               ))}
                             </div>
-                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <span className="text-xs text-zinc-500 dark:text-zinc-400">
                               {formatDateOnlyInTimezone(rev.createdAt, settings.timezone)}
                             </span>
                           </div>
@@ -360,15 +400,19 @@ export const ReviewsPage: React.FC = () => {
                       {isOwner && (
                         <div className="flex items-center gap-1.5">
                           <button
+                            type="button"
                             onClick={() => handleStartEdit(rev)}
-                            className="p-1.5 rounded-xl text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                            className="w-11 h-11 rounded-xl text-zinc-500 hover:text-zinc-950 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors flex items-center justify-center"
+                            aria-label="Edit your review"
                             title="Edit your review"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             onClick={() => setDeleteTarget(rev)}
-                            className="p-1.5 rounded-xl text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                            className="w-11 h-11 rounded-xl text-zinc-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors flex items-center justify-center"
+                            aria-label="Delete your review"
                             title="Delete your review"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -483,6 +527,7 @@ export const ReviewsPage: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    maxLength={150}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="e.g. Best Masala Chai with Sunset View"
@@ -497,6 +542,7 @@ export const ReviewsPage: React.FC = () => {
                   </label>
                   <textarea
                     rows={4}
+                    maxLength={2000}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     placeholder="Tell other travelers about the flavors, service, and atmosphere..."
@@ -514,9 +560,9 @@ export const ReviewsPage: React.FC = () => {
                     value={photoUrl}
                     onChange={(e) => setPhotoUrl(e.target.value)}
                     placeholder="https://i.imgur.com/your-dish.jpg"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600 text-base sm:text-sm"
                   />
-                  <p className="text-[10px] text-zinc-400 mt-1">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                     Paste an image URL ending in .jpg/.png to attach a photo.
                   </p>
                 </div>
@@ -524,7 +570,7 @@ export const ReviewsPage: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs transition-colors disabled:opacity-50"
+                  className="w-full min-h-[44px] py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-sm transition-colors disabled:opacity-50"
                 >
                   {isSubmitting
                     ? 'Submitting...'

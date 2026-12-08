@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import { db, getReadableFirestoreError } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -43,7 +43,7 @@ export const OrdersPage: React.FC = () => {
     }
 
     setLoading(true);
-    const q = query(collection(db, 'orders'), where('userId', '==', user.uid));
+    const q = query(collection(db, 'orders'), where('userId', '==', user.uid), limit(50));
     const unsub = onSnapshot(
       q,
       (snap) => {
@@ -210,7 +210,7 @@ export const OrdersPage: React.FC = () => {
                         #{order.id.slice(0, 8).toUpperCase()}
                       </span>
                       <span
-                        className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg border ${getStatusColor(
+                        className={`text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-lg border ${getStatusColor(
                           order.status
                         )}`}
                       >
@@ -221,7 +221,7 @@ export const OrdersPage: React.FC = () => {
                       </span>
                     </div>
 
-                    <p className="text-xs text-zinc-400 mt-1">
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
                       Placed on{' '}
                       {formatDateTimeInTimezone(order.createdAt, {
                         timezone: settings.timezone,
@@ -231,9 +231,9 @@ export const OrdersPage: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <span className="text-[10px] uppercase font-semibold text-zinc-400 block">
+                      <span className="text-xs uppercase font-semibold text-zinc-500 dark:text-zinc-400 block">
                         Total
                       </span>
                       <span className="font-serif text-lg font-bold text-zinc-950 dark:text-red-400 tabular-nums">
@@ -242,9 +242,10 @@ export const OrdersPage: React.FC = () => {
                     </div>
 
                     <button
+                      type="button"
                       onClick={() => setExpandedOrderId(isExpanded ? null : order.id)}
-                      className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                      aria-label="Toggle details"
+                      className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                      aria-label={isExpanded ? 'Collapse order details' : 'Expand order details'}
                     >
                       {isExpanded ? <ChevronUp className="w-5 h-5" /> : <ChevronDown className="w-5 h-5" />}
                     </button>
@@ -266,14 +267,14 @@ export const OrdersPage: React.FC = () => {
                       <span className="flex items-center gap-3">
                         {order.estimatedTime &&
                           ['Pending', 'Confirmed', 'Preparing'].includes(order.status) && (
-                            <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-red-600 dark:text-red-400" />
+                            <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
+                              <Clock className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
                               Est. ~{order.estimatedTime} mins
                             </span>
                           )}
                         {order.status === 'Preparing' && (
                           <span className="text-red-600 dark:text-red-400 flex items-center gap-1 font-bold animate-pulse">
-                            <ChefHat className="w-3.5 h-3.5" /> Cooking now...
+                            <ChefHat className="w-4 h-4" /> Cooking now...
                           </span>
                         )}
                       </span>
@@ -287,19 +288,19 @@ export const OrdersPage: React.FC = () => {
                         return (
                           <div key={step} className="flex flex-col items-center">
                             <div
-                              className={`w-full h-1.5 rounded-full mb-1.5 transition-colors ${
+                              className={`w-full h-1.5 rounded-xl mb-1.5 transition-colors ${
                                 isDone
                                   ? 'bg-emerald-500'
                                   : 'bg-zinc-200 dark:bg-zinc-700'
                               } ${isCurrent ? 'ring-2 ring-emerald-400' : ''}`}
                             />
                             <span
-                              className={`text-[10px] truncate max-w-full ${
+                              className={`text-xs truncate max-w-full ${
                                 isCurrent
                                   ? 'font-bold text-zinc-950 dark:text-zinc-100'
                                   : isDone
                                   ? 'text-emerald-600 dark:text-emerald-400 font-medium'
-                                  : 'text-zinc-400'
+                                  : 'text-zinc-500 dark:text-zinc-400'
                               }`}
                             >
                               {step}
@@ -322,7 +323,7 @@ export const OrdersPage: React.FC = () => {
                       {order.items.map((item, i) => (
                         <div
                           key={i}
-                          className="flex items-center justify-between text-xs py-1.5 border-b border-zinc-100 dark:border-zinc-800"
+                          className="flex items-center justify-between text-sm py-2 border-b border-zinc-100 dark:border-zinc-800"
                         >
                           <div className="flex items-center gap-3">
                             <SmartImage
@@ -336,12 +337,12 @@ export const OrdersPage: React.FC = () => {
                                 {item.quantity}x {item.name}
                               </p>
                               {item.selectedVariant && (
-                                <p className="text-[10px] text-red-600">
+                                <p className="text-xs text-red-600 dark:text-red-400">
                                   Variant: {item.selectedVariant}
                                 </p>
                               )}
                               {item.notes && (
-                                <p className="text-[10px] text-zinc-400 italic">
+                                <p className="text-xs text-zinc-500 dark:text-zinc-400 italic">
                                   Note: {item.notes}
                                 </p>
                               )}
@@ -369,18 +370,20 @@ export const OrdersPage: React.FC = () => {
                     {/* Actions */}
                     <div className="pt-3 flex flex-wrap items-center justify-end gap-3 border-t border-zinc-100 dark:border-zinc-800">
                       <button
+                        type="button"
                         onClick={() => handlePrint(order)}
-                        className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1.5"
+                        className="min-h-[44px] px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1.5"
                       >
-                        <Printer className="w-3.5 h-3.5" />
+                        <Printer className="w-4 h-4" />
                         <span>Print Receipt</span>
                       </button>
 
                       <button
+                        type="button"
                         onClick={() => handleReorder(order)}
-                        className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors"
                       >
-                        <RotateCcw className="w-3.5 h-3.5" />
+                        <RotateCcw className="w-4 h-4" />
                         <span>Re-order Items</span>
                       </button>
                     </div>

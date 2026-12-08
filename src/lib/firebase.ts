@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -11,6 +12,23 @@ export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Activate Firebase App Check automatically when a reCAPTCHA v3 site key is configured
+const configuredSiteKey =
+  import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY ||
+  (firebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey ||
+  '';
+
+if (typeof window !== 'undefined' && configuredSiteKey.trim()) {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(configuredSiteKey.trim()),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch {
+    // Prevent blocking app startup if App Check provider is unavailable
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -60,8 +78,36 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (import.meta.env.DEV) {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   throw new Error(JSON.stringify(errInfo));
+}
+
+function mapFirebaseCodeToSafeMessage(text: string): string {
+  const lower = text.toLowerCase();
+  if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    return 'You do not have permission to perform this action.';
+  }
+  if (lower.includes('unauthenticated')) {
+    return 'Please sign in to continue.';
+  }
+  if (lower.includes('resource-exhausted')) {
+    return 'Too many requests right now. Please try again in a moment.';
+  }
+  if (lower.includes('unavailable') || lower.includes('network-request-failed')) {
+    return 'Service temporarily unavailable. Please check your connection and try again.';
+  }
+  if (lower.includes('failed-precondition')) {
+    return 'This request could not be completed in the current state.';
+  }
+  if (lower.includes('not-found')) {
+    return 'The requested record could not be found.';
+  }
+  if (lower.includes('invalid-argument')) {
+    return 'Please check the entered information and try again.';
+  }
+  return 'Something went wrong while saving or loading data. Please try again.';
 }
 
 export function getReadableFirestoreError(error: unknown): string {
@@ -69,12 +115,12 @@ export function getReadableFirestoreError(error: unknown): string {
   try {
     const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
     if (parsed && parsed.error) {
-      return parsed.error;
+      return mapFirebaseCodeToSafeMessage(parsed.error);
     }
   } catch {
     // not JSON
   }
-  return raw || 'An unexpected Firestore error occurred.';
+  return mapFirebaseCodeToSafeMessage(raw);
 }
 
 export function stripUndefined<T>(value: T): T {
@@ -97,7 +143,11 @@ async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    if (
+      import.meta.env.DEV &&
+      error instanceof Error &&
+      error.message.includes('the client is offline')
+    ) {
       console.error('Please check your Firebase configuration.');
     }
   }

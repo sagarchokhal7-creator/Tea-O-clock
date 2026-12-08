@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
 import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
 import { Coupon } from '../../types';
 import { useToast } from '../../context/ToastContext';
@@ -23,7 +23,7 @@ export const AdminCoupons: React.FC = () => {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'coupons'),
+      query(collection(db, 'coupons'), limit(100)),
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as Coupon), id: d.id }))
@@ -32,7 +32,9 @@ export const AdminCoupons: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load coupons:', error);
+        if (import.meta.env.DEV) {
+          console.error('Failed to load coupons:', error);
+        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -48,7 +50,7 @@ export const AdminCoupons: React.FC = () => {
     e.preventDefault();
     setFormError('');
 
-    const code = editingCoupon?.code?.trim().toUpperCase() || '';
+    const code = (editingCoupon?.code?.trim().toUpperCase() || '').slice(0, 30);
     const discountValue = Number(editingCoupon?.discountValue ?? 0);
 
     if (!code) {
@@ -73,8 +75,8 @@ export const AdminCoupons: React.FC = () => {
       ...(editingCoupon?.maxDiscount && Number(editingCoupon.maxDiscount) > 0
         ? { maxDiscount: Number(editingCoupon.maxDiscount) }
         : {}),
-      description: editingCoupon?.description?.trim() || `${code} Promotional Discount`,
-      expiryDate: editingCoupon?.expiryDate || '2027-12-31',
+      description: (editingCoupon?.description?.trim() || `${code} Promotional Discount`).slice(0, 300),
+      expiryDate: (editingCoupon?.expiryDate || '2027-12-31').slice(0, 30),
       active: editingCoupon?.active !== false,
     });
 
