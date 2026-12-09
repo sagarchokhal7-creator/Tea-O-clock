@@ -1,13 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { collection, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
-import { db, getReadableFirestoreError } from '../lib/firebase';
+import { collection, doc, getDoc, limit, onSnapshot, query, setDoc, updateDoc } from 'firebase/firestore';
+import { ADMIN_EMAILS, db, getReadableFirestoreError, stripUndefined } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useToast } from '../context/ToastContext';
 import { formatDateOnlyInTimezone, formatNPR } from '../lib/nepalTime';
 import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
+import { getMenuItemBadge } from '../lib/menuItemType';
 import { MenuItem } from '../types';
 import { SmartImage } from '../components/common/SmartImage';
 import { CardSkeleton } from '../components/common/SkeletonLoader';
@@ -16,7 +17,6 @@ import {
   LogIn,
   LogOut,
   Plus,
-  ShoppingBag,
   User as UserIcon,
   Mail,
   Phone,
@@ -32,12 +32,13 @@ import {
   Shield,
   ShieldCheck,
   FileText,
+  HelpCircle,
 } from 'lucide-react';
 
 type ProfilePanelTab = 'favorites' | 'account';
 
 export const ProfilePage: React.FC = () => {
-  const { user, profile, isAdmin, refreshProfile, logout } = useAuth();
+  const { user, profile, isAdmin, refreshProfile, resendVerification, logout } = useAuth();
   const { wishlist, toggleWishlist, addItem } = useCart();
   const { settings, theme, toggleTheme } = useSiteSettings();
   const { showToast } = useToast();
@@ -52,6 +53,8 @@ export const ProfilePage: React.FC = () => {
   const [nameInput, setNameInput] = useState<string>('');
   const [phoneInput, setPhoneInput] = useState<string>('');
   const [savingProfile, setSavingProfile] = useState<boolean>(false);
+  const [checkingVerification, setCheckingVerification] = useState<boolean>(false);
+  const [resendingVerification, setResendingVerification] = useState<boolean>(false);
 
   // Quick variant selection modal for adding multi-variant favorite items
   const [activeModalItem, setActiveModalItem] = useState<MenuItem | null>(null);
@@ -116,10 +119,30 @@ export const ProfilePage: React.FC = () => {
 
     try {
       setSavingProfile(true);
-      await updateDoc(doc(db, 'users', user.uid), {
-        name: trimmedName,
-        phone: trimmedPhone,
-      });
+      const userRef = doc(db, 'users', user.uid);
+      const existingSnap = await getDoc(userRef);
+      if (existingSnap.exists()) {
+        await updateDoc(userRef, {
+          name: trimmedName,
+          phone: trimmedPhone,
+        });
+      } else {
+        const isVerifiedAdmin = Boolean(
+          user.emailVerified && user.email && ADMIN_EMAILS.includes(user.email.toLowerCase())
+        );
+        await setDoc(
+          userRef,
+          stripUndefined({
+            uid: user.uid,
+            name: trimmedName,
+            email: (user.email || '').slice(0, 100),
+            ...(trimmedPhone ? { phone: trimmedPhone } : {}),
+            ...(user.photoURL ? { photoURL: user.photoURL.slice(0, 1000) } : {}),
+            role: isVerifiedAdmin ? 'admin' : 'customer',
+            createdAt: new Date().toISOString(),
+          })
+        );
+      }
       await refreshProfile();
       showToast({
         type: 'success',
@@ -163,6 +186,52 @@ export const ProfilePage: React.FC = () => {
 
   const displayName = profile?.name || user?.displayName || user?.email?.split('@')[0] || 'Guest Visitor';
   const avatarPhoto = profile?.photoURL || user?.photoURL;
+  const isUnverifiedAdminEmail = Boolean(
+    user &&
+      !user.emailVerified &&
+      user.email &&
+      ADMIN_EMAILS.includes(user.email.toLowerCase())
+  );
+
+  const handleCheckAdminVerification = async () => {
+    try {
+      setCheckingVerification(true);
+      await refreshProfile();
+      showToast({
+        type: 'info',
+        title: 'Verification Status Checked',
+        message: 'If your email link was confirmed, your Admin CMS access is now active.',
+      });
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Could Not Refresh Status',
+        message: getReadableFirestoreError(error),
+      });
+    } finally {
+      setCheckingVerification(false);
+    }
+  };
+
+  const handleResendAdminVerification = async () => {
+    try {
+      setResendingVerification(true);
+      await resendVerification();
+      showToast({
+        type: 'success',
+        title: 'Verification Email Sent',
+        message: `Check ${user?.email || 'your inbox'} and click the link to unlock Admin access.`,
+      });
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Could Not Send Email',
+        message: getReadableFirestoreError(error),
+      });
+    } finally {
+      setResendingVerification(false);
+    }
+  };
 
   return (
     <div className="site-container py-6 md:py-8 min-[1200px]:py-10 pb-24 md:pb-12 space-y-6 md:space-y-8">
@@ -200,7 +269,7 @@ export const ProfilePage: React.FC = () => {
               </>
             ) : (
               <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-0.5">
-                Sign in to sync your favourites and order history across devices.
+                Sign in to manage your account and sync your favourites across devices.
               </p>
             )}
           </div>
@@ -228,6 +297,39 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
+      {isUnverifiedAdminEmail && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-amber-950 dark:text-amber-200">
+              Admin Email Verification Pending
+            </p>
+            <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">
+              For security, <span className="font-semibold">{user?.email}</span> stays as a{' '}
+              <span className="font-semibold">customer</span> until email verification is confirmed.
+              Click the verification link sent to your Gmail (or sign in with Google) to activate Admin CMS access.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={resendingVerification}
+              onClick={handleResendAdminVerification}
+              className="min-h-[44px] px-4 rounded-xl border border-amber-400 dark:border-amber-700 bg-white dark:bg-zinc-900 text-amber-950 dark:text-amber-200 text-xs font-bold hover:bg-amber-100/60 dark:hover:bg-amber-900/30 transition-colors disabled:opacity-50"
+            >
+              {resendingVerification ? 'Sending...' : 'Resend Verification'}
+            </button>
+            <button
+              type="button"
+              disabled={checkingVerification}
+              onClick={handleCheckAdminVerification}
+              className="min-h-[44px] px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {checkingVerification ? 'Checking...' : "I've Verified — Refresh"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Grid: Left Organized Sidebar + Right Active Panel */}
       <div className="profile-grid">
         {/* LEFT COLUMN: Structured Profile Navigation */}
@@ -253,17 +355,6 @@ export const ProfilePage: React.FC = () => {
                 </span>
                 <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
               </button>
-
-              <Link
-                to="/orders"
-                className="w-full flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 transition-colors"
-              >
-                <span className="flex items-center gap-3 text-sm font-semibold">
-                  <ShoppingBag className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
-                  <span>Order History</span>
-                </span>
-                <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
-              </Link>
 
               <button
                 type="button"
@@ -329,6 +420,17 @@ export const ProfilePage: React.FC = () => {
                 <span className="flex items-center gap-3 text-sm font-semibold">
                   <MapPin className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
                   <span>Location &amp; Contact</span>
+                </span>
+                <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
+              </Link>
+
+              <Link
+                to="/faq"
+                className="w-full flex items-center justify-between gap-3 px-4 py-3.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 text-zinc-900 dark:text-zinc-100 transition-colors"
+              >
+                <span className="flex items-center gap-3 text-sm font-semibold">
+                  <HelpCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0" />
+                  <span>Help &amp; FAQs</span>
                 </span>
                 <ChevronRight className="w-4 h-4 text-zinc-400 shrink-0" />
               </Link>
@@ -562,19 +664,19 @@ export const ProfilePage: React.FC = () => {
                   {favoriteItems.map((item) => (
                     <div
                       key={item.id}
-                      className="group bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800 hover:border-red-500/40 transition-colors flex flex-col"
+                      className="group bg-white dark:bg-zinc-900 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors flex flex-col"
                     >
                       <div className="relative aspect-[4/3] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
                         <SmartImage
                           src={item.imageUrl}
                           fallback={RESTAURANT_IMAGES.himalayanMomo}
                           alt={item.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                         />
 
                         {!item.isAvailable && (
                           <div className="absolute inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center">
-                            <span className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold text-xs uppercase tracking-wider">
+                            <span className="px-3.5 py-1.5 rounded-lg bg-red-600 text-white font-semibold text-xs uppercase tracking-wider">
                               Sold Out Today
                             </span>
                           </div>
@@ -583,7 +685,7 @@ export const ProfilePage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => toggleWishlist(item.id)}
-                          className="absolute top-2.5 right-2.5 w-11 h-11 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md flex items-center justify-center text-white transition-colors"
+                          className="absolute top-2.5 right-2.5 w-10 h-10 rounded-lg bg-black/55 hover:bg-black/80 flex items-center justify-center text-white transition-colors"
                           aria-label={`Remove ${item.name} from favourites`}
                           title="Remove from favourites"
                         >
@@ -593,17 +695,22 @@ export const ProfilePage: React.FC = () => {
 
                       <div className="p-5 flex-1 flex flex-col justify-between">
                         <div>
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
-                            <span>{item.isVeg ? 'Vegetarian' : 'Non-Veg'}</span>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                            {(() => {
+                              const typeBadge = getMenuItemBadge(item);
+                              return typeBadge ? <span>{typeBadge.label}</span> : null;
+                            })()}
                             {item.isBestseller && (
                               <>
-                                <span aria-hidden="true">·</span>
+                                {getMenuItemBadge(item) && <span aria-hidden="true">·</span>}
                                 <span className="text-red-600 dark:text-red-400">Bestseller</span>
                               </>
                             )}
                             {item.isSpicy && (
                               <>
-                                <span aria-hidden="true">·</span>
+                                {(getMenuItemBadge(item) || item.isBestseller) && (
+                                  <span aria-hidden="true">·</span>
+                                )}
                                 <span>Spicy</span>
                               </>
                             )}
@@ -638,7 +745,7 @@ export const ProfilePage: React.FC = () => {
                             type="button"
                             disabled={!item.isAvailable}
                             onClick={() => handleOpenAdd(item)}
-                            className="min-h-[44px] px-4 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-sm font-bold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                            className="min-h-[42px] px-4 rounded-lg bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                           >
                             <Plus className="w-4 h-4" />
                             <span>{item.isAvailable ? 'Add to Tray' : 'Unavailable'}</span>

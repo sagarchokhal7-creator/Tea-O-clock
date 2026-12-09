@@ -54,10 +54,16 @@ const checkIsAdminUser = (currentUser: User | null): boolean =>
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [emailVerifiedState, setEmailVerifiedState] = useState<boolean>(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const isAdmin = checkIsAdminUser(user);
+  const isAdmin = Boolean(
+    user &&
+      emailVerifiedState &&
+      user.email &&
+      ADMIN_EMAILS.includes(user.email.toLowerCase())
+  );
 
   const pendingSignupRef = React.useRef<{
     email: string;
@@ -92,119 +98,107 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const resolvedExtraName = (extra?.name ?? pendingMatch?.name ?? '').trim();
         const resolvedExtraPhone = (extra?.phone ?? pendingMatch?.phone ?? '').trim();
 
-        try {
-          const snap = await getDoc(userRef);
-          if (snap.exists()) {
-            const existingData = snap.data() as Partial<UserProfile>;
-            const nextName = (
-              resolvedExtraName ||
-              existingData.name ||
-              firebaseUser.displayName ||
-              firebaseUser.email?.split('@')[0] ||
-              'Tea Lover'
-            ).slice(0, 100);
-            const nextPhone = (resolvedExtraPhone || existingData.phone || '').slice(0, 30);
-            const nextPhoto = (existingData.photoURL || firebaseUser.photoURL || '').slice(0, 1000);
-            const nextRole: UserProfile['role'] = adminStatus
-              ? 'admin'
-              : existingData.role === 'staff' || existingData.role === 'admin'
-              ? existingData.role
-              : 'customer';
+        const snap = await getDoc(userRef);
+        if (snap.exists()) {
+          const existingData = snap.data() as Partial<UserProfile>;
+          const nextName = (
+            resolvedExtraName ||
+            existingData.name ||
+            firebaseUser.displayName ||
+            firebaseUser.email?.split('@')[0] ||
+            'Tea Lover'
+          ).slice(0, 100);
+          const nextPhone = (resolvedExtraPhone || existingData.phone || '').slice(0, 30);
+          const nextPhoto = (existingData.photoURL || firebaseUser.photoURL || '').slice(0, 1000);
+          const nextRole: UserProfile['role'] = adminStatus
+            ? 'admin'
+            : existingData.role === 'staff' || existingData.role === 'admin'
+            ? existingData.role
+            : 'customer';
 
-            const needsSync =
-              adminStatus
-                ? existingData.role !== 'admin' ||
-                  existingData.name !== nextName ||
-                  (nextPhone && existingData.phone !== nextPhone) ||
-                  (nextPhoto && existingData.photoURL !== nextPhoto)
-                : Boolean(
-                    (resolvedExtraName && existingData.name !== nextName) ||
-                      (resolvedExtraPhone && existingData.phone !== nextPhone) ||
-                      (firebaseUser.photoURL && !existingData.photoURL)
-                  );
+          const needsSync =
+            adminStatus
+              ? existingData.role !== 'admin' ||
+                existingData.name !== nextName ||
+                (nextPhone && existingData.phone !== nextPhone) ||
+                (nextPhoto && existingData.photoURL !== nextPhoto)
+              : Boolean(
+                  (resolvedExtraName && existingData.name !== nextName) ||
+                    (resolvedExtraPhone && existingData.phone !== nextPhone) ||
+                    (firebaseUser.photoURL && !existingData.photoURL)
+                );
 
-            if (needsSync) {
-              if (adminStatus) {
-                const sanitizedProfile: UserProfile = stripUndefined({
-                  uid: firebaseUser.uid,
-                  name: nextName,
-                  email: (firebaseUser.email || existingData.email || '').slice(0, 100),
-                  ...(nextPhone ? { phone: nextPhone } : {}),
-                  ...(nextPhoto ? { photoURL: nextPhoto } : {}),
-                  role: 'admin',
-                  ...(Array.isArray(existingData.wishlist)
-                    ? { wishlist: existingData.wishlist.slice(0, 200) }
-                    : {}),
-                  createdAt:
-                    typeof existingData.createdAt === 'string' && existingData.createdAt
-                      ? existingData.createdAt.slice(0, 50)
-                      : new Date().toISOString(),
-                });
-                await setDoc(userRef, sanitizedProfile);
-                setProfile(sanitizedProfile);
-                return sanitizedProfile;
-              }
-
-              const customerUpdates: Partial<UserProfile> = stripUndefined({
-                ...(resolvedExtraName && existingData.name !== nextName ? { name: nextName } : {}),
-                ...(resolvedExtraPhone && existingData.phone !== nextPhone ? { phone: nextPhone } : {}),
-                ...(firebaseUser.photoURL && !existingData.photoURL ? { photoURL: nextPhoto } : {}),
-              });
-              await setDoc(userRef, customerUpdates, { merge: true });
-              const merged: UserProfile = {
+          if (needsSync) {
+            if (adminStatus) {
+              const sanitizedProfile: UserProfile = stripUndefined({
                 uid: firebaseUser.uid,
                 name: nextName,
-                email: existingData.email || firebaseUser.email || '',
-                role: nextRole,
-                createdAt: existingData.createdAt || new Date().toISOString(),
-                ...existingData,
-                ...customerUpdates,
-              };
-              setProfile(merged);
-              return merged;
+                email: (firebaseUser.email || existingData.email || '').slice(0, 100),
+                ...(nextPhone ? { phone: nextPhone } : {}),
+                ...(nextPhoto ? { photoURL: nextPhoto } : {}),
+                role: 'admin',
+                ...(Array.isArray(existingData.wishlist)
+                  ? { wishlist: existingData.wishlist.slice(0, 200) }
+                  : {}),
+                createdAt:
+                  typeof existingData.createdAt === 'string' && existingData.createdAt
+                    ? existingData.createdAt.slice(0, 50)
+                    : new Date().toISOString(),
+              });
+              await setDoc(userRef, sanitizedProfile);
+              setProfile(sanitizedProfile);
+              return sanitizedProfile;
             }
 
-            const hydrated: UserProfile = {
+            const customerUpdates: Partial<UserProfile> = stripUndefined({
+              ...(resolvedExtraName && existingData.name !== nextName ? { name: nextName } : {}),
+              ...(resolvedExtraPhone && existingData.phone !== nextPhone ? { phone: nextPhone } : {}),
+              ...(firebaseUser.photoURL && !existingData.photoURL ? { photoURL: nextPhoto } : {}),
+            });
+            await setDoc(userRef, customerUpdates, { merge: true });
+            const merged: UserProfile = {
               uid: firebaseUser.uid,
               name: nextName,
               email: existingData.email || firebaseUser.email || '',
               role: nextRole,
               createdAt: existingData.createdAt || new Date().toISOString(),
               ...existingData,
+              ...customerUpdates,
             };
-            setProfile(hydrated);
-            return hydrated;
+            setProfile(merged);
+            return merged;
           }
 
-          const newProfile: UserProfile = stripUndefined({
+          const hydrated: UserProfile = {
             uid: firebaseUser.uid,
-            name: (
-              resolvedExtraName ||
-              firebaseUser.displayName ||
-              firebaseUser.email?.split('@')[0] ||
-              'Tea Lover'
-            ).slice(0, 100),
-            email: (firebaseUser.email || '').slice(0, 100),
-            ...(resolvedExtraPhone ? { phone: resolvedExtraPhone.slice(0, 30) } : {}),
-            ...(firebaseUser.photoURL ? { photoURL: firebaseUser.photoURL.slice(0, 1000) } : {}),
-            role: adminStatus ? 'admin' : 'customer',
-            createdAt: new Date().toISOString(),
-          });
-
-          await setDoc(userRef, newProfile);
-          setProfile(newProfile);
-          return newProfile;
-        } catch (error) {
-          if (throwOnError) {
-            handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
-          }
-          try {
-            handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
-          } catch {
-            // Structured error logged for diagnostics without unhandled rejection in listener
-          }
-          return null;
+            name: nextName,
+            email: existingData.email || firebaseUser.email || '',
+            role: nextRole,
+            createdAt: existingData.createdAt || new Date().toISOString(),
+            ...existingData,
+          };
+          setProfile(hydrated);
+          return hydrated;
         }
+
+        const newProfile: UserProfile = stripUndefined({
+          uid: firebaseUser.uid,
+          name: (
+            resolvedExtraName ||
+            firebaseUser.displayName ||
+            firebaseUser.email?.split('@')[0] ||
+            'Tea Lover'
+          ).slice(0, 100),
+          email: (firebaseUser.email || '').slice(0, 100),
+          ...(resolvedExtraPhone ? { phone: resolvedExtraPhone.slice(0, 30) } : {}),
+          ...(firebaseUser.photoURL ? { photoURL: firebaseUser.photoURL.slice(0, 1000) } : {}),
+          role: adminStatus ? 'admin' : 'customer',
+          createdAt: new Date().toISOString(),
+        });
+
+        await setDoc(userRef, newProfile);
+        setProfile(newProfile);
+        return newProfile;
       };
 
       const promise = runSync().finally(() => {
@@ -213,24 +207,69 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }
       });
       inFlightSyncRef.current = { uid: firebaseUser.uid, promise };
-      return promise;
+
+      try {
+        return await promise;
+      } catch (error) {
+        if (throwOnError) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
+        }
+        try {
+          handleFirestoreError(error, OperationType.WRITE, `users/${firebaseUser.uid}`);
+        } catch {
+          // Structured error logged for diagnostics without unhandled rejection in listener
+        }
+        return null;
+      }
     },
     []
   );
 
   useEffect(() => {
+    let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       if (currentUser) {
+        const isListedAdmin = Boolean(
+          currentUser.email && ADMIN_EMAILS.includes(currentUser.email.toLowerCase())
+        );
+
+        let verified = currentUser.emailVerified;
+        if (isListedAdmin) {
+          try {
+            if (!verified) {
+              await currentUser.reload();
+              verified = currentUser.emailVerified;
+            }
+            if (verified) {
+              const tokenResult = await currentUser.getIdTokenResult();
+              if (!tokenResult.claims.email_verified) {
+                await currentUser.getIdToken(true);
+              }
+            }
+          } catch {
+            // Non-blocking if offline or reload fails
+          }
+        }
+
+        if (!active) return;
         setUser(currentUser);
+        setEmailVerifiedState(verified);
         await syncUserProfile(currentUser);
       } else {
+        if (!active) return;
         setUser(null);
+        setEmailVerifiedState(false);
         setProfile(null);
       }
-      setLoading(false);
+      if (active) {
+        setLoading(false);
+      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [syncUserProfile]);
 
   const signInWithGoogle = async (): Promise<AuthActionResult> => {
@@ -240,6 +279,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       throw Object.assign(new Error('Email not verified'), { code: 'auth/email-not-verified' });
     }
     setUser(cred.user);
+    setEmailVerifiedState(cred.user.emailVerified);
     await syncUserProfile(cred.user, undefined, true);
     return {
       verified: true,
@@ -253,11 +293,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const cred = await signInWithEmailAndPassword(auth, trimmedEmail, pass);
     try {
       await cred.user.reload();
+      if (cred.user.emailVerified) {
+        await cred.user.getIdToken(true);
+      }
     } catch {
       // Non-blocking if reload fails offline
     }
 
     setUser(cred.user);
+    setEmailVerifiedState(cred.user.emailVerified);
     await syncUserProfile(cred.user, undefined, true);
     return {
       verified: cred.user.emailVerified,
@@ -295,13 +339,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       setUser(cred.user);
+      setEmailVerifiedState(cred.user.emailVerified);
       await syncUserProfile(
         cred.user,
         { name: trimmedName, phone: trimmedPhone },
         true
       );
 
-      // Send optional verification email silently in background without signing user out
+      // Send verification email in background so admin emails can verify and elevate role
       sendEmailVerification(cred.user).catch(() => {});
 
       return {
@@ -327,13 +372,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = async () => {
     await signOut(auth);
     setUser(null);
+    setEmailVerifiedState(false);
     setProfile(null);
   };
 
   const refreshProfile = async () => {
-    const uid = user?.uid || auth.currentUser?.uid;
+    const current = auth.currentUser;
+    const uid = current?.uid || user?.uid;
     if (!uid) return;
     try {
+      if (current) {
+        await current.reload();
+        if (current.emailVerified) {
+          await current.getIdToken(true);
+        }
+        setUser(current);
+        setEmailVerifiedState(current.emailVerified);
+        await syncUserProfile(current, undefined, true);
+        return;
+      }
       const snap = await getDoc(doc(db, 'users', uid));
       if (snap.exists()) {
         setProfile(snap.data() as UserProfile);

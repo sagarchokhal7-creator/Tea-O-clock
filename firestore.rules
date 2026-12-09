@@ -168,7 +168,7 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'categoryId', 'price', 'isAvailable']) &&
         data.keys().hasOnly([
           'id', 'name', 'description', 'categoryId', 'price', 'variants', 'imageUrl',
-          'isVeg', 'isSpicy', 'isBestseller', 'isAvailable', 'isFeatured',
+          'isVeg', 'itemType', 'customTag', 'isSpicy', 'isBestseller', 'isAvailable', 'isFeatured',
           'preparationTime', 'sortOrder'
         ]) &&
         (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
@@ -179,6 +179,8 @@ service cloud.firestore {
         (!('variants' in data) || (data.variants is list && data.variants.size() <= 20)) &&
         isSafeOptionalUrl(data, 'imageUrl') &&
         (!('isVeg' in data) || data.isVeg is bool) &&
+        (!('itemType' in data) || data.itemType in ['veg', 'non-veg', 'vegan', 'beverage', 'hookah', 'dessert', 'other', 'none']) &&
+        (!('customTag' in data) || (data.customTag is string && data.customTag.size() <= 40)) &&
         (!('isSpicy' in data) || data.isSpicy is bool) &&
         (!('isBestseller' in data) || data.isBestseller is bool) &&
         data.isAvailable is bool &&
@@ -457,7 +459,22 @@ service cloud.firestore {
         incoming().userId == request.auth.uid &&
         incoming().status == 'Pending' &&
         incoming().paymentStatus == 'pending';
-      allow update: if isAdmin() && isValidId(orderId) && isValidOrder(incoming()) && incoming().userId == existing().userId;
+      allow update: if isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().userId == existing().userId && (
+          isAdmin() ||
+          (
+            isSignedIn() &&
+            existing().userId == request.auth.uid &&
+            existing().status in ['Pending', 'Confirmed'] &&
+            incoming().status == 'Cancelled' &&
+            'cancelReason' in incoming() &&
+            incoming().cancelReason is string &&
+            incoming().cancelReason.size() >= 1 &&
+            incoming().cancelReason.size() <= 300 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'updatedAt', 'statusHistory'])
+          )
+        );
       allow delete: if isAdmin() && isValidId(orderId);
     }
 

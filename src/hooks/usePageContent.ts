@@ -60,8 +60,7 @@ export function usePageContent(pageId: string) {
         }
         setLoading(false);
       },
-      (err) => {
-        console.error(`Failed listening to pages/${pageId}:`, err);
+      () => {
         setContent(mergePageContent(pageId));
         setLoading(false);
       }

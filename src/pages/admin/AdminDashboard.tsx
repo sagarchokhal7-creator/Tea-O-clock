@@ -121,11 +121,14 @@ export const AdminDashboard: React.FC = () => {
         markLoaded();
       },
       (err) => {
-        showToast({
-          type: 'error',
-          title: 'Orders Load Failed',
-          message: getReadableFirestoreError(err),
-        });
+        const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+        if (!msg.includes('permission') && !msg.includes('insufficient')) {
+          showToast({
+            type: 'error',
+            title: 'Orders Load Failed',
+            message: getReadableFirestoreError(err),
+          });
+        }
         markLoaded();
       }
     );
@@ -143,10 +146,7 @@ export const AdminDashboard: React.FC = () => {
         setExpenses(list);
         markLoaded();
       },
-      (err) => {
-        if (import.meta.env.DEV) {
-          console.error('Expenses load error:', err);
-        }
+      () => {
         markLoaded();
       }
     );

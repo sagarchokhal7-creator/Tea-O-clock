@@ -14,9 +14,9 @@ import { RESTAURANT_IMAGES } from './restaurantImages';
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   brandName: "Tea O'Clock",
   tagline: 'Where every sip is a moment',
-  phone: '9864494204',
-  whatsapp: '9864494204',
-  email: 'teaoclockpkr@gmail.com',
+  phone: '9856004204',
+  whatsapp: '9856004204',
+  email: 'teaoclockpokhara@gmail.com',
   address: 'Lakeside, Pokhara, Gandaki Province, Nepal',
   googleMapsUrl: 'https://maps.app.goo.gl/2z7FRzhBmK5haWpD7',
   mapEmbedUrl:
@@ -31,7 +31,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   newsletterTitle: 'Tea Leaf Dispatch',
   newsletterDescription:
     'Subscribe for secret harvest tastings, seasonal discounts, and sunset concert notifications in Pokhara.',
-  announcement: '🌿 Welcome to Tea O\'Clock Lakeside! Enjoy 10% off your order with coupon TEAFIRST.',
+  announcement: "Welcome to Tea O'Clock Lakeside — enjoy 10% off your online order with code TEAFIRST.",
   announcementEnabled: true,
   onlineOrdersEnabled: true,
   defaultPrepTimeMinutes: 25,
@@ -543,7 +543,7 @@ export const DEFAULT_SOCIAL_LINKS: SocialLink[] = [
   {
     id: 'whatsapp',
     platform: 'WhatsApp',
-    url: 'https://wa.me/9779864494204',
+    url: 'https://wa.me/9779856004204',
     icon: 'MessageSquare',
     sortOrder: 5,
     active: true,
@@ -691,18 +691,16 @@ export const DEFAULT_PAGES_CONTENT: Record<string, PageContent> = {
           stat1Label: 'Single-Estate Nepali Leaves',
           stat2Value: '30+',
           stat2Label: 'Teas, Blends & Coffee Origins',
-          badgeLabel: 'Awarded',
-          badgeTitle: "Pokhara's Best Tea Experience",
         },
       },
       {
         id: 'offerBanner',
         name: 'Promotional Offer Banner',
         visible: true,
-        subtitle: 'Limited Time Welcome Offer',
-        title: 'Get 10% Off Your First Online Order!',
+        subtitle: 'Welcome Offer',
+        title: 'Get 10% Off Your First Online Order',
         description:
-          'Use promo code TEAFIRST at checkout. Valid on all specialty teas, coffees, momos, and breakfast platters.',
+          'Use promo code TEAFIRST at checkout. Valid on specialty teas, coffees, momos, and breakfast platters.',
         buttonText: 'Claim Discount Now',
         buttonLink: '/menu',
       },
@@ -711,7 +709,7 @@ export const DEFAULT_PAGES_CONTENT: Record<string, PageContent> = {
         name: 'Gallery Preview Heading',
         visible: true,
         title: 'A Glimpse of Lakeside Serenity',
-        subtitle: 'Warm ambiance, mountain breezes, and the aroma of roasted tea leaves.',
+        subtitle: 'Warm ambiance, mountain breezes, and the aroma of freshly steeped tea leaves.',
         buttonText: 'View Gallery in About',
         buttonLink: '/about#gallery',
       },
@@ -720,7 +718,7 @@ export const DEFAULT_PAGES_CONTENT: Record<string, PageContent> = {
         name: 'Customer Reviews Heading',
         visible: true,
         title: 'Loved by Travelers & Locals Alike',
-        subtitle: '4.9 out of 5 stars based on verified guest stories.',
+        subtitle: 'Words from guests who visited us in Lakeside, Pokhara.',
         buttonText: 'Read All Reviews or Share Your Experience',
         buttonLink: '/reviews',
       },
@@ -816,22 +814,19 @@ export const DEFAULT_PAGES_CONTENT: Record<string, PageContent> = {
             {
               name: 'Bikash Gurung',
               role: 'Master Tea Sommelier & Co-Founder',
-              photoUrl:
-                'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=600&q=80',
+              photoUrl: '',
               bio: 'Over 14 years exploring eastern Nepal tea gardens from Kanyam to Mai Pokhari in Ilam. Devoted to natural orthodox leaf brewing.',
             },
             {
               name: 'Sunita Shakya',
               role: 'Executive Himalayan Chef',
-              photoUrl:
-                'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=600&q=80',
-              bio: 'Passionate custodian of Newari and Thakali culinary traditions, crafting our famous handmade momo recipes and slow-simmered broths.',
+              photoUrl: '',
+              bio: 'Passionate custodian of Newari and Thakali culinary traditions, crafting our handmade momo recipes and slow-simmered broths.',
             },
             {
               name: 'Anup Thapa',
               role: 'Head of Lakeside Hospitality',
-              photoUrl:
-                'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=600&q=80',
+              photoUrl: '',
               bio: 'Ensuring every traveler, trekker returning from the Annapurnas, and local resident feels welcomed like family.',
             },
           ],
@@ -996,7 +991,7 @@ export const DEFAULT_PAGES_CONTENT: Record<string, PageContent> = {
             },
             {
               heading: '4. Contacting Us',
-              body: 'If you have questions regarding your personal information, reach out to us at teaoclockpkr@gmail.com or call +977 9864494204.',
+              body: 'If you have questions regarding your personal information, reach out to us at teaoclockpokhara@gmail.com or call +977 9856004204.',
             },
           ],
         },
@@ -1089,6 +1084,15 @@ export const DEFAULT_FAQS: FaqItem[] = [
     answer:
       'Yes, our second-floor lakeside terrace can accommodate private gatherings, live acoustic evenings, and birthday parties up to 35 guests. Contact us via our contact form or phone to arrange custom menus.',
     sortOrder: 6,
+    active: true,
+    createdAt: '2026-10-01T08:00:00Z',
+  },
+  {
+    id: 'faq-7',
+    question: 'Can I cancel my online order after placing it?',
+    answer:
+      'Yes! You can cancel any Pending or Confirmed order directly from the Orders tab before the kitchen begins preparation. Once cooking starts, please give us a quick call for urgent changes.',
+    sortOrder: 7,
     active: true,
     createdAt: '2026-10-01T08:00:00Z',
   },

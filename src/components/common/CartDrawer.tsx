@@ -99,13 +99,13 @@ export const CartDrawer: React.FC = () => {
                   items.map((item, idx) => (
                     <div
                       key={`${item.itemId}-${item.selectedVariant || 'def'}-${idx}`}
-                      className="flex items-start gap-3 p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
+                      className="flex items-start gap-3 p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
                     >
                       <SmartImage
                         src={item.imageUrl}
                         fallback={RESTAURANT_IMAGES.himalayanMomo}
                         alt={item.name}
-                        className="w-20 aspect-[4/3] rounded-xl object-cover shrink-0 border border-zinc-200/80 dark:border-zinc-800"
+                        className="w-20 aspect-[4/3] rounded-lg object-cover shrink-0 border border-zinc-200 dark:border-zinc-800"
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start justify-between gap-1">
@@ -115,7 +115,7 @@ export const CartDrawer: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => removeItem(item.itemId, item.selectedVariant)}
-                            className="w-11 h-11 -mr-2 -mt-2 rounded-xl flex items-center justify-center text-zinc-400 hover:text-red-600 transition-colors shrink-0"
+                            className="w-10 h-10 -mr-2 -mt-2 rounded-lg flex items-center justify-center text-zinc-400 hover:text-red-600 transition-colors shrink-0"
                             aria-label={`Remove ${item.name} from tray`}
                           >
                             <Trash2 className="w-4 h-4" />
@@ -123,9 +123,9 @@ export const CartDrawer: React.FC = () => {
                         </div>
 
                         {item.selectedVariant && (
-                          <span className="inline-block text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded-lg mt-0.5">
-                            {item.selectedVariant}
-                          </span>
+                          <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-0.5">
+                            Option: {item.selectedVariant}
+                          </p>
                         )}
 
                         {item.notes && (

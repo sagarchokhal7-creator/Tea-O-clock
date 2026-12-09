@@ -44,9 +44,6 @@ export const AdminReviews: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load reviews:', error);
-        }
         setLoading(false);
         showToast({
           type: 'error',

@@ -142,23 +142,23 @@ export const CartPage: React.FC = () => {
           {items.map((item, index) => (
             <div
               key={`${item.itemId}-${item.selectedVariant || 'def'}-${index}`}
-              className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+              className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-xl border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
             >
               <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 w-full">
                 <SmartImage
                   src={item.imageUrl}
                   fallback={RESTAURANT_IMAGES.himalayanMomo}
                   alt={item.name}
-                  className="w-20 sm:w-24 aspect-[4/3] rounded-xl object-cover shrink-0 border border-zinc-200/80 dark:border-zinc-800"
+                  className="w-20 sm:w-24 aspect-[4/3] rounded-lg object-cover shrink-0 border border-zinc-200 dark:border-zinc-800"
                 />
                 <div className="min-w-0">
                   <h2 className="font-serif font-bold text-base text-zinc-950 dark:text-zinc-100 truncate">
                     {item.name}
                   </h2>
                   {item.selectedVariant && (
-                    <span className="inline-block text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-2 py-0.5 rounded-lg mt-1">
-                      {item.selectedVariant}
-                    </span>
+                    <p className="text-xs font-medium text-red-600 dark:text-red-400 mt-0.5">
+                      Option: {item.selectedVariant}
+                    </p>
                   )}
                   {item.notes && (
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 italic mt-1 truncate">

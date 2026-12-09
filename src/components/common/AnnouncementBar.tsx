@@ -62,27 +62,27 @@ export const AnnouncementBar: React.FC = () => {
   };
 
   return (
-    <div className="bg-zinc-950 text-zinc-100 border-b border-red-600/40 px-3 sm:px-4 py-1.5 text-xs font-medium relative z-40 transition-colors">
-      <div className="site-container flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 flex-1 text-center min-w-0">
+    <div className="bg-zinc-950 text-zinc-100 border-b border-zinc-800 px-3 sm:px-4 py-1 text-xs font-medium relative z-40">
+      <div className="site-container flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 flex-1 text-center min-w-0">
           {hasAnnouncement && (
-            <span className="text-zinc-100 leading-snug">{settings.announcement}</span>
+            <span className="text-zinc-200 leading-snug">{settings.announcement.replace(/^🌿\s*/, '')}</span>
           )}
 
           {hasAnnouncement && hasOffers && (
             <span className="text-zinc-600 hidden md:inline" aria-hidden="true">
-              |
+              ·
             </span>
           )}
 
           {hasOffers && (
-            <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
               {activeOffers.slice(0, 2).map((offer) => (
                 <button
                   key={offer.id}
                   type="button"
                   onClick={() => handleOfferClick(offer)}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-xl bg-red-600/20 hover:bg-red-600/35 border border-red-500/40 text-red-200 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[34px] px-2 text-zinc-200 hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   title="Click to copy promo code"
                 >
                   {copiedCode === offer.code ? (
@@ -93,26 +93,25 @@ export const AnnouncementBar: React.FC = () => {
                   <span className="font-mono font-bold tracking-wider text-white">
                     {offer.code}
                   </span>
-                  <span className="text-red-300">·</span>
-                  <span>
-                    {offer.discountType === 'percentage'
-                      ? `${offer.discountValue}% Off`
-                      : `${formatNPR(offer.discountValue)} Off`}
+                  <span className="text-zinc-400">
+                    ({offer.discountType === 'percentage'
+                      ? `${offer.discountValue}% off`
+                      : `${formatNPR(offer.discountValue)} off`})
                   </span>
-                  <Copy className="w-3 h-3 opacity-70" />
+                  <Copy className="w-3 h-3 opacity-60" />
                 </button>
               ))}
 
               <Link
                 to="/#offers"
-                className="underline underline-offset-2 text-red-400 hover:text-white font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-h-[36px]"
+                className="underline underline-offset-2 text-red-400 hover:text-white font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 min-h-[34px]"
               >
                 <span>
                   {activeOffers.length > 2
-                    ? `View All ${activeOffers.length} Offers`
-                    : 'See Offers'}
+                    ? `All ${activeOffers.length} Offers`
+                    : 'View Offers'}
                 </span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3 h-3" />
               </Link>
             </div>
           )}
@@ -121,7 +120,7 @@ export const AnnouncementBar: React.FC = () => {
         <button
           type="button"
           onClick={handleDismiss}
-          className="text-zinc-400 hover:text-white transition-colors w-11 h-11 flex items-center justify-center rounded-xl shrink-0"
+          className="text-zinc-400 hover:text-white transition-colors w-9 h-9 flex items-center justify-center rounded-lg shrink-0"
           aria-label="Dismiss announcement"
         >
           <X className="w-4 h-4" />

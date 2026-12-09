@@ -263,9 +263,18 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
       (snapshot) => {
         if (snapshot.exists()) {
           const data = snapshot.data() as Partial<SiteSettings>;
+          const normalizedPhone =
+            data.phone === '9864494204' ? DEFAULT_SITE_SETTINGS.phone : data.phone;
+          const normalizedWhatsapp =
+            data.whatsapp === '9864494204' ? DEFAULT_SITE_SETTINGS.whatsapp : data.whatsapp;
+          const normalizedEmail =
+            data.email === 'teaoclockpkr@gmail.com' ? DEFAULT_SITE_SETTINGS.email : data.email;
           const merged: SiteSettings = {
             ...DEFAULT_SITE_SETTINGS,
             ...data,
+            phone: normalizedPhone || DEFAULT_SITE_SETTINGS.phone,
+            whatsapp: normalizedWhatsapp || DEFAULT_SITE_SETTINGS.whatsapp,
+            email: normalizedEmail || DEFAULT_SITE_SETTINGS.email,
             googleMapsUrl: sanitizeExternalUrl(
               data.googleMapsUrl,
               DEFAULT_SITE_SETTINGS.googleMapsUrl
@@ -300,10 +309,7 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
         }
         setLoading(false);
       },
-      (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed listening to siteSettings/main:', error);
-        }
+      () => {
         setLoading(false);
       }
     );
@@ -314,10 +320,14 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
         const list = snap.docs
           .map((d) => {
             const raw = d.data() as SocialLink;
+            const rawUrl =
+              typeof raw.url === 'string' && raw.url.includes('9779864494204')
+                ? raw.url.replace('9779864494204', '9779856004204')
+                : raw.url;
             return {
               ...raw,
               id: d.id,
-              url: sanitizeExternalUrl(raw.url, ''),
+              url: sanitizeExternalUrl(rawUrl, ''),
             };
           })
           .filter((l) => l.active && Boolean(l.url))

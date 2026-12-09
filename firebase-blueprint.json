@@ -94,6 +94,8 @@
         "price": { "type": "number" },
         "imageUrl": { "type": "string", "maxLength": 4000 },
         "isVeg": { "type": "boolean" },
+        "itemType": { "type": "string", "maxLength": 20 },
+        "customTag": { "type": "string", "maxLength": 40 },
         "isSpicy": { "type": "boolean" },
         "isBestseller": { "type": "boolean" },
         "isAvailable": { "type": "boolean" },

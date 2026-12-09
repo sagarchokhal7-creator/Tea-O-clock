@@ -10,7 +10,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { Category, MenuItem, MenuItemVariant } from '../../types';
+import { Category, MenuItem, MenuItemType, MenuItemVariant } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { formatNPR } from '../../lib/nepalTime';
 import { ImageInput } from '../../components/admin/ImageInput';
@@ -18,6 +18,11 @@ import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { SmartImage } from '../../components/common/SmartImage';
 import { normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
+import {
+  MENU_ITEM_TYPE_OPTIONS,
+  getMenuItemBadge,
+  resolveMenuItemType,
+} from '../../lib/menuItemType';
 import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
 import { sanitizeImageUrl } from '../../lib/urlSafety';
 import {
@@ -25,7 +30,6 @@ import {
   Edit2,
   Trash2,
   X,
-  Leaf,
   Flame,
   Star,
   FolderPlus,
@@ -153,6 +157,11 @@ export const AdminMenu: React.FC = () => {
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || 'item'}-${Date.now()}`;
 
+    const resolvedType: MenuItemType =
+      editingItem.itemType || (editingItem.isVeg ? 'veg' : 'non-veg');
+    const cleanCustomTag =
+      resolvedType === 'other' ? (editingItem.customTag?.trim() || '').slice(0, 40) : '';
+
     const newItem: MenuItem = stripUndefined({
       id: itemId,
       name: editingItem.name.trim().slice(0, 150),
@@ -160,7 +169,9 @@ export const AdminMenu: React.FC = () => {
       categoryId: editingItem.categoryId,
       price: Number(editingItem.price),
       imageUrl: safeImageUrl,
-      isVeg: Boolean(editingItem.isVeg),
+      isVeg: resolvedType === 'veg' || resolvedType === 'vegan',
+      itemType: resolvedType,
+      ...(cleanCustomTag ? { customTag: cleanCustomTag } : {}),
       isSpicy: Boolean(editingItem.isSpicy),
       isBestseller: Boolean(editingItem.isBestseller),
       isAvailable: editingItem.isAvailable !== false,
@@ -229,22 +240,20 @@ export const AdminMenu: React.FC = () => {
       return;
     }
 
-    const slug =
-      editingCategory.slug?.trim() ||
-      editingCategory.name
-        .trim()
+    const cleanSlug =
+      (editingCategory.slug?.trim() || editingCategory.name.trim())
         .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-|-$/g, '') ||
-      `cat-${Date.now()}`;
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 100) || `cat-${Date.now()}`;
 
-    const catId = editingCategory.id || slug;
+    const catId = editingCategory.id || cleanSlug;
 
     const newCat: Category = stripUndefined({
       id: catId,
-      name: editingCategory.name.trim(),
-      slug,
-      description: editingCategory.description?.trim() || '',
+      name: editingCategory.name.trim().slice(0, 100),
+      slug: cleanSlug,
+      description: (editingCategory.description?.trim() || '').slice(0, 300),
       active: editingCategory.active !== false,
       sortOrder: editingCategory.sortOrder ?? categories.length + 1,
     });
@@ -406,6 +415,8 @@ export const AdminMenu: React.FC = () => {
                 price: 250,
                 isAvailable: true,
                 isVeg: true,
+                itemType: 'veg',
+                customTag: '',
                 isFeatured: false,
               });
               setVariantsList([]);
@@ -555,12 +566,19 @@ export const AdminMenu: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3 px-4">
-                      <div className="flex items-center gap-1">
-                        {item.isVeg && (
-                          <span title="Veg">
-                            <Leaf className="w-3.5 h-3.5 text-emerald-500" />
-                          </span>
-                        )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {(() => {
+                          const typeBadge = getMenuItemBadge(item);
+                          return typeBadge ? (
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${typeBadge.adminBadgeClass}`}
+                            >
+                              {typeBadge.shortLabel}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-zinc-400">No tag</span>
+                          );
+                        })()}
                         {item.isSpicy && (
                           <span title="Spicy">
                             <Flame className="w-3.5 h-3.5 text-red-500" />
@@ -606,7 +624,11 @@ export const AdminMenu: React.FC = () => {
                           onClick={() => {
                             setIsNewItem(false);
                             setItemFormError('');
-                            setEditingItem(item);
+                            setEditingItem({
+                              ...item,
+                              itemType: resolveMenuItemType(item),
+                              customTag: item.customTag || '',
+                            });
                             setVariantsList(item.variants || []);
                           }}
                           className="p-1.5 rounded-lg text-zinc-500 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -747,16 +769,51 @@ export const AdminMenu: React.FC = () => {
                 required
               />
 
-              <div className="p-3 sm:p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={editingItem.isVeg ?? false}
-                    onChange={(e) => setEditingItem({ ...editingItem, isVeg: e.target.checked })}
-                    className="rounded text-red-600"
-                  />
-                  <span>Vegetarian</span>
-                </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Item Type / Tag:
+                  </label>
+                  <select
+                    value={editingItem.itemType || (editingItem.isVeg ? 'veg' : 'non-veg')}
+                    onChange={(e) => {
+                      const nextType = e.target.value as MenuItemType;
+                      setEditingItem({
+                        ...editingItem,
+                        itemType: nextType,
+                        isVeg: nextType === 'veg' || nextType === 'vegan',
+                      });
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold"
+                  >
+                    {MENU_ITEM_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {(editingItem.itemType || (editingItem.isVeg ? 'veg' : 'non-veg')) === 'other' && (
+                  <div>
+                    <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                      Custom Tag Label:
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={editingItem.customTag || ''}
+                      onChange={(e) =>
+                        setEditingItem({ ...editingItem, customTag: e.target.value })
+                      }
+                      placeholder="e.g. Herbal Shisha, Mocktail, Combo"
+                      className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="p-3 sm:p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"

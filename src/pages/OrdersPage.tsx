@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
 import { db, getReadableFirestoreError } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
@@ -20,9 +20,18 @@ import {
   ShoppingBag,
   Clock,
   Heart,
+  XCircle,
+  X,
 } from 'lucide-react';
 
 const STATUS_STEPS: OrderStatus[] = ['Pending', 'Confirmed', 'Preparing', 'Ready', 'Completed'];
+const CANCELLABLE_STATUSES: OrderStatus[] = ['Pending', 'Confirmed'];
+const QUICK_CANCEL_REASONS = [
+  'Ordered by mistake',
+  'Changed my mind',
+  'Need to update items or address',
+  'Delivery time is too long',
+];
 
 export const OrdersPage: React.FC = () => {
   const { user } = useAuth();
@@ -34,6 +43,10 @@ export const OrdersPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [printReceiptOrder, setPrintReceiptOrder] = useState<Order | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+  const [cancelReason, setCancelReason] = useState<string>('Changed my mind');
+  const [cancelError, setCancelError] = useState<string>('');
+  const [cancelling, setCancelling] = useState<boolean>(false);
 
   useEffect(() => {
     if (!user) {
@@ -57,7 +70,6 @@ export const OrdersPage: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        console.error('Failed to load orders:', error);
         setLoading(false);
         showToast({
           type: 'error',
@@ -107,6 +119,66 @@ export const OrdersPage: React.FC = () => {
     setTimeout(() => {
       window.print();
     }, 200);
+  };
+
+  const openCancelModal = (order: Order) => {
+    setCancelTarget(order);
+    setCancelReason('Changed my mind');
+    setCancelError('');
+  };
+
+  const handleConfirmCancelOrder = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!cancelTarget || cancelling) return;
+
+    const trimmedReason = cancelReason.trim().slice(0, 300);
+    if (!trimmedReason) {
+      setCancelError('Please enter or select a reason to cancel your order.');
+      return;
+    }
+
+    if (!CANCELLABLE_STATUSES.includes(cancelTarget.status)) {
+      setCancelError('This order can no longer be cancelled online because preparation has started.');
+      return;
+    }
+
+    setCancelError('');
+    const nowIso = new Date().toISOString();
+    const nextHistory = [
+      ...(cancelTarget.statusHistory || []),
+      {
+        status: 'Cancelled' as OrderStatus,
+        timestamp: nowIso,
+        note: `Cancelled by customer: ${trimmedReason}`,
+      },
+    ].slice(-30);
+
+    try {
+      setCancelling(true);
+      await updateDoc(doc(db, 'orders', cancelTarget.id), {
+        status: 'Cancelled',
+        cancelReason: trimmedReason,
+        updatedAt: nowIso,
+        statusHistory: nextHistory,
+      });
+
+      showToast({
+        type: 'info',
+        title: 'Order Cancelled',
+        message: `Order #${cancelTarget.id.slice(0, 8).toUpperCase()} has been cancelled.`,
+      });
+      setCancelTarget(null);
+    } catch (err) {
+      const msg = getReadableFirestoreError(err);
+      setCancelError(msg);
+      showToast({
+        type: 'error',
+        title: 'Could Not Cancel Order',
+        message: msg,
+      });
+    } finally {
+      setCancelling(false);
+    }
   };
 
   if (!user) {
@@ -200,7 +272,7 @@ export const OrdersPage: React.FC = () => {
             return (
               <div
                 key={order.id}
-                className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 overflow-hidden"
+                className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-hidden"
               >
                 {/* Header row */}
                 <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-100 dark:border-zinc-800">
@@ -273,8 +345,8 @@ export const OrdersPage: React.FC = () => {
                             </span>
                           )}
                         {order.status === 'Preparing' && (
-                          <span className="text-red-600 dark:text-red-400 flex items-center gap-1 font-bold animate-pulse">
-                            <ChefHat className="w-4 h-4" /> Cooking now...
+                          <span className="text-red-600 dark:text-red-400 flex items-center gap-1 font-bold">
+                            <ChefHat className="w-4 h-4" /> Cooking now
                           </span>
                         )}
                       </span>
@@ -309,6 +381,29 @@ export const OrdersPage: React.FC = () => {
                         );
                       })}
                     </div>
+
+                    {CANCELLABLE_STATUSES.includes(order.status) ? (
+                      <div className="mt-4 pt-3 border-t border-zinc-200/70 dark:border-zinc-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                          Need to change something? You can cancel before the kitchen starts preparing.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openCancelModal(order)}
+                          className="min-h-[44px] px-4 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/80 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors self-start sm:self-auto shrink-0"
+                        >
+                          <XCircle className="w-4 h-4" />
+                          <span>Cancel Order</span>
+                        </button>
+                      </div>
+                    ) : (
+                      ['Preparing', 'Ready'].includes(order.status) && (
+                        <p className="mt-3 pt-2.5 border-t border-zinc-200/70 dark:border-zinc-700/70 text-xs text-zinc-500 dark:text-zinc-400">
+                          Kitchen preparation has started. Please call{' '}
+                          {settings.phone ? `+977 ${settings.phone}` : 'our restaurant'} if you need urgent assistance.
+                        </p>
+                      )
+                    )}
                   </div>
                 )}
 
@@ -392,6 +487,112 @@ export const OrdersPage: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Customer Order Cancellation Modal */}
+      {cancelTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn overflow-y-auto"
+          onClick={() => {
+            if (!cancelling) setCancelTarget(null);
+          }}
+        >
+          <form
+            onSubmit={handleConfirmCancelOrder}
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-zinc-900 max-w-md w-full rounded-2xl p-5 sm:p-6 border border-zinc-200 dark:border-zinc-800 shadow-2xl space-y-4 my-auto"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="font-serif text-xl font-bold text-zinc-950 dark:text-zinc-100">
+                  Cancel Order #{cancelTarget.id.slice(0, 8).toUpperCase()}?
+                </h3>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                  Total {formatNPR(cancelTarget.total)} • Please tell us why you are cancelling.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelTarget(null)}
+                aria-label="Close cancel modal"
+                className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {QUICK_CANCEL_REASONS.map((preset) => {
+                const isSelected = cancelReason.trim() === preset;
+                return (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={cancelling}
+                    onClick={() => {
+                      setCancelReason(preset);
+                      if (cancelError) setCancelError('');
+                    }}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                      isSelected
+                        ? 'bg-red-600 border-red-600 text-white'
+                        : 'bg-zinc-50 dark:bg-zinc-800/70 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-red-300'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div>
+              <label
+                htmlFor="customer-cancel-reason"
+                className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
+              >
+                Cancellation Reason
+              </label>
+              <input
+                id="customer-cancel-reason"
+                type="text"
+                maxLength={300}
+                value={cancelReason}
+                disabled={cancelling}
+                onChange={(e) => {
+                  setCancelReason(e.target.value);
+                  if (cancelError) setCancelError('');
+                }}
+                placeholder="Write a brief reason..."
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-base sm:text-sm text-zinc-950 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-red-600/30 focus:border-red-600"
+              />
+            </div>
+
+            {cancelError && (
+              <p className="text-xs font-medium text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 px-3 py-2 rounded-xl border border-red-200/70 dark:border-red-900/50">
+                {cancelError}
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setCancelTarget(null)}
+                className="min-h-[44px] px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs sm:text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+              >
+                Keep Order
+              </button>
+              <button
+                type="submit"
+                disabled={cancelling}
+                className="min-h-[44px] px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold transition-colors disabled:opacity-50"
+              >
+                {cancelling ? 'Cancelling...' : 'Yes, Cancel Order'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

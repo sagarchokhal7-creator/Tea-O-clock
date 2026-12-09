@@ -6,7 +6,7 @@ import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { TeaSteamAnimation } from '../../components/common/TeaSteamAnimation';
 import { SmartImage } from '../../components/common/SmartImage';
-import { db, getReadableFirestoreError } from '../../lib/firebase';
+import { ADMIN_EMAILS, db, getReadableFirestoreError } from '../../lib/firebase';
 import { playOrderChime } from '../../lib/audio';
 import {
   LayoutDashboard,
@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 
 export const AdminLayout: React.FC = () => {
-  const { user, isAdmin, loading, logout } = useAuth();
+  const { user, isAdmin, loading, resendVerification, refreshProfile, logout } = useAuth();
   const { settings, updateSettings, theme, toggleTheme } = useSiteSettings();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -42,6 +42,9 @@ export const AdminLayout: React.FC = () => {
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [togglingOrders, setTogglingOrders] = useState(false);
+  const [checkingVerify, setCheckingVerify] = useState(false);
+  const [firestorePermissionError, setFirestorePermissionError] = useState(false);
+  const [recheckingAccess, setRecheckingAccess] = useState(false);
 
   const prevPendingIdsRef = useRef<Set<string> | null>(null);
 
@@ -51,6 +54,7 @@ export const AdminLayout: React.FC = () => {
     const unsubOrders = onSnapshot(
       query(collection(db, 'orders'), limit(200)),
       (snap) => {
+        setFirestorePermissionError(false);
         const pendingDocs = snap.docs.filter((d) => d.data().status === 'Pending');
         const currentIds = new Set(pendingDocs.map((d) => d.id));
         setPendingOrdersCount(pendingDocs.length);
@@ -69,8 +73,9 @@ export const AdminLayout: React.FC = () => {
         prevPendingIdsRef.current = currentIds;
       },
       (err) => {
-        if (import.meta.env.DEV) {
-          console.error('AdminLayout orders listener error:', err);
+        const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+        if (msg.includes('permission') || msg.includes('insufficient')) {
+          setFirestorePermissionError(true);
         }
       }
     );
@@ -78,11 +83,13 @@ export const AdminLayout: React.FC = () => {
     const unsubMsg = onSnapshot(
       query(collection(db, 'messages'), limit(200)),
       (snap) => {
+        setFirestorePermissionError(false);
         setUnreadMessagesCount(snap.docs.filter((d) => !d.data().isRead).length);
       },
       (err) => {
-        if (import.meta.env.DEV) {
-          console.error('AdminLayout messages listener error:', err);
+        const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+        if (msg.includes('permission') || msg.includes('insufficient')) {
+          setFirestorePermissionError(true);
         }
       }
     );
@@ -92,6 +99,27 @@ export const AdminLayout: React.FC = () => {
       unsubMsg();
     };
   }, [isAdmin, showToast]);
+
+  const handleRecheckAccess = async () => {
+    try {
+      setRecheckingAccess(true);
+      await refreshProfile();
+      setFirestorePermissionError(false);
+      showToast({
+        type: 'info',
+        title: 'Refreshed Auth Token',
+        message: 'If Firestore rules are published on your Firebase project, data will load shortly.',
+      });
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'Permission Check Failed',
+        message: getReadableFirestoreError(err),
+      });
+    } finally {
+      setRecheckingAccess(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -134,11 +162,44 @@ export const AdminLayout: React.FC = () => {
     );
   }
 
-  if (!user || !user.emailVerified) {
+  if (!user) {
     return <Navigate to="/login?redirect=/admin" replace />;
   }
 
   if (!isAdmin) {
+    const isUnverifiedAdmin = Boolean(
+      user.email && !user.emailVerified && ADMIN_EMAILS.includes(user.email.toLowerCase())
+    );
+
+    const handleCheckVerification = async () => {
+      try {
+        setCheckingVerify(true);
+        await refreshProfile();
+        showToast({
+          type: 'info',
+          title: 'Checked Verification Status',
+          message: 'If your email link was confirmed, Admin CMS will open automatically.',
+        });
+      } catch (err) {
+        showToast({ type: 'error', title: 'Check Failed', message: getReadableFirestoreError(err) });
+      } finally {
+        setCheckingVerify(false);
+      }
+    };
+
+    const handleResend = async () => {
+      try {
+        await resendVerification();
+        showToast({
+          type: 'success',
+          title: 'Verification Email Sent',
+          message: `Check ${user.email} and click the verification link.`,
+        });
+      } catch (err) {
+        showToast({ type: 'error', title: 'Failed to Send', message: getReadableFirestoreError(err) });
+      }
+    };
+
     return (
       <div className="min-h-dvh flex items-center justify-center bg-white dark:bg-zinc-950 px-4">
         <div className="max-w-md w-full bg-white dark:bg-zinc-900 rounded-2xl p-8 border border-zinc-200 dark:border-zinc-800 shadow-xl text-center space-y-5">
@@ -147,24 +208,53 @@ export const AdminLayout: React.FC = () => {
           </div>
           <div className="space-y-2">
             <h1 className="font-serif text-2xl font-bold text-zinc-950 dark:text-zinc-100">
-              Admin Access Required
+              {isUnverifiedAdmin ? 'Verify Admin Email' : 'Admin Access Required'}
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              You are signed in as <span className="font-semibold">{user.email}</span>. Only a
-              verified restaurant admin account can modify CMS settings and orders.
+              {isUnverifiedAdmin ? (
+                <>
+                  You are signed in as <span className="font-semibold">{user.email}</span>. Click the
+                  verification link sent to your inbox (or sign in with Google) to activate Admin CMS
+                  access.
+                </>
+              ) : (
+                <>
+                  You are signed in as <span className="font-semibold">{user.email}</span>. Only a
+                  verified restaurant admin account can modify CMS settings and orders.
+                </>
+              )}
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row gap-3 pt-2">
+          {isUnverifiedAdmin && (
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={handleResend}
+                className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              >
+                Resend Email
+              </button>
+              <button
+                type="button"
+                disabled={checkingVerify}
+                onClick={handleCheckVerification}
+                className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-zinc-950 dark:bg-zinc-800 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {checkingVerify ? 'Checking...' : "I've Verified"}
+              </button>
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row gap-3 pt-1">
             <Link
               to="/"
-              className="flex-1 py-2.5 px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+              className="flex-1 min-h-[44px] inline-flex items-center justify-center py-2.5 px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800"
             >
               Return Home
             </Link>
             <button
               type="button"
               onClick={handleLogout}
-              className="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+              className="flex-1 min-h-[44px] py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
             >
               Switch Account
             </button>
@@ -352,7 +442,37 @@ export const AdminLayout: React.FC = () => {
           </div>
         </header>
 
-        <div className="p-4 sm:p-6 lg:p-8 flex-1">
+        <div className="p-4 sm:p-6 lg:p-8 flex-1 space-y-6">
+          {firestorePermissionError && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="flex items-start gap-3">
+                <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-zinc-950 dark:text-zinc-100">
+                    Firestore Permissions Required
+                  </p>
+                  <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                    Firebase denied access to admin collections on project{' '}
+                    <span className="font-mono font-semibold">tea-o-clock</span>. Publish your
+                    project&apos;s <span className="font-mono">firestore.rules</span> in Firebase
+                    Console (Firestore Database &rarr; Rules &rarr; Publish), then click Recheck
+                    Access.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={recheckingAccess}
+                onClick={handleRecheckAccess}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-zinc-950 dark:bg-amber-600 hover:bg-zinc-800 dark:hover:bg-amber-500 text-white text-xs font-bold shrink-0 disabled:opacity-50"
+              >
+                {recheckingAccess ? 'Checking...' : 'Recheck Access'}
+              </button>
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

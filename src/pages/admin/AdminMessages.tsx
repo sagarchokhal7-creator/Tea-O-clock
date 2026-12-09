@@ -41,9 +41,6 @@ export const AdminMessages: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load messages:', error);
-        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -65,10 +62,7 @@ export const AdminMessages: React.FC = () => {
         setSubscribers(list);
         setLoadingSubs(false);
       },
-      (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load subscribers:', error);
-        }
+      () => {
         setLoadingSubs(false);
       }
     );

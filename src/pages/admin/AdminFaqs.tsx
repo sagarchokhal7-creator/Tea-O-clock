@@ -28,9 +28,6 @@ export const AdminFaqs: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load FAQs:', error);
-        }
         setLoading(false);
         showToast({
           type: 'error',

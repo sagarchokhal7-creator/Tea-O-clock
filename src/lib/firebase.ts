@@ -2,22 +2,29 @@ import { initializeApp } from 'firebase/app';
 import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 
 export const ADMIN_EMAIL = 'teaoclockpokhara@gmail.com';
 export const ADMIN_EMAILS = ['teaoclockpokhara@gmail.com', 'teaoclockpkr@gmail.com'];
 
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyD3bgKCvLmzDHNobr5nzEB3Qccy3_MjIe4',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'tea-o-clock.firebaseapp.com',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'tea-o-clock',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'tea-o-clock.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '43517995058',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:43517995058:web:bdf2aad78c2c4ce931742b',
+};
+
 export const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = import.meta.env.VITE_FIREBASE_DATABASE_ID
+  ? getFirestore(app, import.meta.env.VITE_FIREBASE_DATABASE_ID)
+  : getFirestore(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Activate Firebase App Check automatically when a reCAPTCHA v3 site key is configured
-const configuredSiteKey =
-  import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY ||
-  (firebaseConfig as { recaptchaSiteKey?: string }).recaptchaSiteKey ||
-  '';
+const configuredSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY || '';
 
 if (typeof window !== 'undefined' && configuredSiteKey.trim()) {
   try {
@@ -87,6 +94,13 @@ export function handleFirestoreError(
 function mapFirebaseCodeToSafeMessage(text: string): string {
   const lower = text.toLowerCase();
   if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+    const currentEmail = auth.currentUser?.email?.toLowerCase() || '';
+    if (currentEmail && ADMIN_EMAILS.includes(currentEmail)) {
+      if (!auth.currentUser?.emailVerified) {
+        return 'Please verify your admin email address first (check your inbox or Profile page), then try again.';
+      }
+      return `Firestore denied this save on project "${firebaseConfig.projectId}". Publish firestore.rules in Firebase Console -> Firestore Database -> Rules.`;
+    }
     return 'You do not have permission to perform this action.';
   }
   if (lower.includes('unauthenticated')) {

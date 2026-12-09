@@ -29,9 +29,6 @@ export const AdminSocial: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load social links:', error);
-        }
         setLoading(false);
         showToast({
           type: 'error',

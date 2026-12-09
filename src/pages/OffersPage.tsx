@@ -6,7 +6,7 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { formatNPR } from '../lib/nepalTime';
 import { TableSkeleton } from '../components/common/SkeletonLoader';
-import { Tag, Copy, Check, Sparkles, ArrowRight } from 'lucide-react';
+import { Tag, Copy, Check, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const OffersPage: React.FC = () => {
@@ -23,23 +23,23 @@ export const OffersPage: React.FC = () => {
     applyCoupon(coupon);
     showToast({
       type: 'success',
-      title: 'Promo Code Copied!',
+      title: 'Promo Code Copied',
       message: `Coupon "${coupon.code}" activated for your tray.`,
     });
     setTimeout(() => setCopiedCode(null), 2500);
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-20 space-y-10">
+    <div className="site-container py-6 md:py-8 min-[1200px]:py-10 pb-24 md:pb-14 space-y-8">
       {/* Header */}
       {headerSec?.visible !== false && (
-        <div className="text-center max-w-2xl mx-auto space-y-2">
+        <div className="max-w-2xl space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-6">
           {headerSec?.subtitle && (
-            <span className="text-xs uppercase font-bold tracking-widest text-red-600 dark:text-red-400">
+            <p className="text-xs uppercase font-semibold tracking-[0.12em] text-red-600 dark:text-red-400">
               {headerSec.subtitle}
-            </span>
+            </p>
           )}
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-zinc-100">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100">
             {headerSec?.title || 'Special Deals & Vouchers'}
           </h1>
           {headerSec?.description && (
@@ -53,10 +53,10 @@ export const OffersPage: React.FC = () => {
       {loading ? (
         <TableSkeleton rows={3} />
       ) : coupons.length === 0 ? (
-        <div className="p-10 text-center bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
+        <div className="p-10 text-center bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
           <Tag className="w-10 h-10 mx-auto mb-2 text-zinc-300 dark:text-zinc-600" />
           <p className="text-xs font-semibold">
-            No active vouchers right now. Check back soon for seasonal offers!
+            No active vouchers right now. Check back soon for seasonal offers.
           </p>
         </div>
       ) : (
@@ -64,56 +64,59 @@ export const OffersPage: React.FC = () => {
           {coupons.map((coupon) => (
             <div
               key={coupon.id}
-              className="p-6 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 flex flex-col justify-between space-y-6 relative overflow-hidden"
+              className="p-6 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col justify-between space-y-6"
             >
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="px-3 py-1 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 font-bold text-xs uppercase tracking-wider flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {coupon.discountType === 'percentage'
-                      ? `${coupon.discountValue}% Off Entire Order`
-                      : `${formatNPR(coupon.discountValue)} Flat Discount`}
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-red-600 dark:text-red-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>
+                      {coupon.discountType === 'percentage'
+                        ? `${coupon.discountValue}% Off Entire Order`
+                        : `${formatNPR(coupon.discountValue)} Flat Discount`}
+                    </span>
                   </span>
-                  <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <span className="text-zinc-500 dark:text-zinc-400 tabular-nums">
                     Expires {coupon.expiryDate || 'Dec 31, 2027'}
                   </span>
                 </div>
 
-                <h3 className="font-serif text-2xl font-bold text-zinc-950 dark:text-zinc-100">
+                <h3 className="font-serif text-xl sm:text-2xl font-bold text-zinc-950 dark:text-zinc-100">
                   {coupon.description}
                 </h3>
 
-                <div className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1">
-                  <p>• Minimum order amount: {formatNPR(coupon.minOrder)}</p>
+                <div className="text-xs text-zinc-600 dark:text-zinc-400 space-y-1 tabular-nums">
+                  <p>Minimum order amount: {formatNPR(coupon.minOrder)}</p>
                   {coupon.maxDiscount && (
-                    <p>• Maximum savings cap: {formatNPR(coupon.maxDiscount)}</p>
+                    <p>Maximum savings cap: {formatNPR(coupon.maxDiscount)}</p>
                   )}
-                  <p>• Valid for both Dine-In and Delivery</p>
+                  <p>Valid on online delivery orders at Tea O&apos;Clock Lakeside</p>
                 </div>
               </div>
 
               {/* Coupon Code Strip */}
-              <div className="border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-3 bg-zinc-50 dark:bg-zinc-800/60 p-3 rounded-xl">
+              <div className="border-t border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between gap-3 bg-[#FAF8F5] dark:bg-zinc-800/60 p-3 rounded-lg">
                 <div className="flex items-center gap-2">
-                  <Tag className="w-4 h-4 text-red-600" />
+                  <Tag className="w-4 h-4 text-red-600 shrink-0" />
                   <span className="font-mono font-bold text-sm tracking-widest text-zinc-950 dark:text-white">
                     {coupon.code}
                   </span>
                 </div>
 
                 <button
+                  type="button"
                   onClick={() => handleCopy(coupon)}
-                  className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors"
+                  className="min-h-[40px] px-4 py-2 rounded-lg bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white font-semibold text-xs flex items-center gap-1.5 transition-colors"
                 >
                   {copiedCode === coupon.code ? (
                     <>
                       <Check className="w-3.5 h-3.5 text-emerald-300" />
-                      <span>Applied!</span>
+                      <span>Applied</span>
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      <span>Copy & Apply</span>
+                      <span>Copy &amp; Apply</span>
                     </>
                   )}
                 </button>
@@ -124,12 +127,12 @@ export const OffersPage: React.FC = () => {
       )}
 
       {coupons.length > 0 && (
-        <div className="text-center pt-4">
+        <div className="pt-2">
           <Link
             to="/menu"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-red-600 text-white font-bold text-xs hover:bg-red-700 transition-colors"
+            className="min-h-[44px] inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-red-600 text-white font-semibold text-sm hover:bg-red-700 transition-colors"
           >
-            <span>Use Promo Code on Menu Now</span>
+            <span>Browse Menu &amp; Order</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>

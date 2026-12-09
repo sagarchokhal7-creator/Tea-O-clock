@@ -6,7 +6,8 @@ import { useCart } from '../context/CartContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useToast } from '../context/ToastContext';
 import { formatNPR } from '../lib/nepalTime';
-import { MenuItem, Category } from '../types';
+import { MenuItem, Category, MenuItemType } from '../types';
+import { getMenuItemBadge, resolveMenuItemType } from '../lib/menuItemType';
 import { usePageContent } from '../hooks/usePageContent';
 import { CardSkeleton } from '../components/common/SkeletonLoader';
 import { SmartImage } from '../components/common/SmartImage';
@@ -51,11 +52,12 @@ const MenuCard: React.FC<MenuCardProps> = React.memo(
     onShare,
   }) => {
     const hasVariants = Boolean(item.variants && item.variants.length > 0);
+    const typeBadge = getMenuItemBadge(item);
 
     return (
       <article
-        className={`group bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden border border-zinc-200/80 dark:border-zinc-800 hover:border-red-500/40 transition-colors flex flex-col justify-between ${
-          !item.isAvailable ? 'opacity-70 grayscale-30' : ''
+        className={`group bg-white dark:bg-zinc-900 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors flex flex-col justify-between ${
+          !item.isAvailable ? 'opacity-75 grayscale-30' : ''
         }`}
       >
         <div>
@@ -64,46 +66,23 @@ const MenuCard: React.FC<MenuCardProps> = React.memo(
               src={item.imageUrl}
               fallback={RESTAURANT_IMAGES.himalayanMomo}
               alt={item.name}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
             />
 
             {!item.isAvailable && (
               <div className="absolute inset-0 bg-black/65 backdrop-blur-xs flex items-center justify-center">
-                <span className="px-4 py-2 rounded-xl bg-red-600 text-white font-bold text-xs uppercase tracking-wider">
+                <span className="px-3.5 py-1.5 rounded-lg bg-red-600 text-white font-semibold text-xs uppercase tracking-wider">
                   Sold Out Today
                 </span>
               </div>
             )}
 
-            {/* Dietary & Bestseller Badges */}
-            <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-              {item.isBestseller && (
-                <span className="px-2.5 py-1 rounded-xl bg-red-600 text-white font-bold text-[11px] uppercase tracking-wider">
-                  Bestseller
-                </span>
-              )}
-              {item.isVeg ? (
-                <span className="px-2.5 py-1 rounded-xl bg-emerald-600 text-white font-semibold text-[11px] flex items-center gap-1">
-                  <Leaf className="w-3 h-3" /> Veg
-                </span>
-              ) : (
-                <span className="px-2.5 py-1 rounded-xl bg-zinc-950/90 text-white font-semibold text-[11px]">
-                  Non-Veg
-                </span>
-              )}
-              {item.isSpicy && (
-                <span className="px-2.5 py-1 rounded-xl bg-red-700 text-white font-semibold text-[11px] flex items-center gap-1">
-                  <Flame className="w-3 h-3" /> Spicy
-                </span>
-              )}
-            </div>
-
-            {/* Floating Action Icons (>= 44x44px) */}
-            <div className="absolute top-2.5 right-2.5 flex items-center gap-2">
+            {/* Quick Share & Wishlist Actions */}
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => onShare(item)}
-                className="w-11 h-11 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md flex items-center justify-center text-white transition-colors"
+                className="w-10 h-10 rounded-lg bg-black/55 hover:bg-black/80 flex items-center justify-center text-white transition-colors"
                 aria-label={`Share ${item.name}`}
               >
                 <Share2 className="w-4 h-4" />
@@ -111,7 +90,7 @@ const MenuCard: React.FC<MenuCardProps> = React.memo(
               <button
                 type="button"
                 onClick={() => onToggleWishlist(item.id)}
-                className="w-11 h-11 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md flex items-center justify-center text-white transition-colors"
+                className="w-10 h-10 rounded-lg bg-black/55 hover:bg-black/80 flex items-center justify-center text-white transition-colors"
                 aria-label={wishlisted ? `Remove ${item.name} from favorites` : `Save ${item.name} to favorites`}
               >
                 <Heart
@@ -123,7 +102,35 @@ const MenuCard: React.FC<MenuCardProps> = React.memo(
             </div>
           </div>
 
-          <div className="p-4 sm:p-5">
+          <div className="p-5">
+            {(typeBadge || item.isBestseller || item.isSpicy) && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] uppercase tracking-wider font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                {typeBadge && (
+                  <span
+                    className={
+                      typeBadge.type === 'veg' || typeBadge.type === 'vegan'
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : ''
+                    }
+                  >
+                    {typeBadge.label}
+                  </span>
+                )}
+                {item.isBestseller && (
+                  <>
+                    {typeBadge && <span aria-hidden="true">·</span>}
+                    <span className="text-red-600 dark:text-red-400">Bestseller</span>
+                  </>
+                )}
+                {item.isSpicy && (
+                  <>
+                    {(typeBadge || item.isBestseller) && <span aria-hidden="true">·</span>}
+                    <span>Spicy</span>
+                  </>
+                )}
+              </div>
+            )}
+
             <h3 className="font-serif text-lg font-bold text-zinc-950 dark:text-zinc-100 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors">
               {item.name}
             </h3>
@@ -132,32 +139,29 @@ const MenuCard: React.FC<MenuCardProps> = React.memo(
             </p>
 
             {hasVariants && item.variants && (
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {item.variants.map((v) => (
-                  <span
-                    key={v.name}
-                    className="text-xs font-medium px-2.5 py-1 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 tabular-nums"
-                  >
-                    {v.name}: {formatNPR(v.price)}
-                  </span>
+              <p className="mt-2.5 text-xs text-zinc-600 dark:text-zinc-400 tabular-nums leading-relaxed">
+                {item.variants.map((v, idx) => (
+                  <React.Fragment key={v.name}>
+                    {idx > 0 && <span className="mx-1.5 text-zinc-400" aria-hidden="true">·</span>}
+                    <span>
+                      {v.name}: <strong className="font-semibold text-zinc-900 dark:text-zinc-200">{formatNPR(v.price)}</strong>
+                    </span>
+                  </React.Fragment>
                 ))}
-              </div>
-            )}
-
-            {item.preparationTime !== undefined && item.preparationTime > 0 && (
-              <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
-                <Clock className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
-                <span>~{item.preparationTime} min prep</span>
-              </div>
+              </p>
             )}
           </div>
         </div>
 
         {/* Price & Action / Stepper */}
-        <div className="p-4 sm:p-5 pt-3 flex items-center justify-between gap-2 border-t border-zinc-100 dark:border-zinc-800">
+        <div className="px-5 py-4 flex items-center justify-between gap-2 border-t border-zinc-100 dark:border-zinc-800">
           <div>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium block">
-              {hasVariants ? 'From' : 'Price'}
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium block tabular-nums">
+              {item.preparationTime !== undefined && item.preparationTime > 0
+                ? `~${item.preparationTime} min prep · ${hasVariants ? 'From' : 'Price'}`
+                : hasVariants
+                ? 'Starting from'
+                : 'Price'}
             </span>
             <span className="font-serif text-lg sm:text-xl font-bold tabular-nums text-zinc-950 dark:text-white">
               {formatNPR(item.price)}
@@ -165,35 +169,33 @@ const MenuCard: React.FC<MenuCardProps> = React.memo(
           </div>
 
           {!hasVariants && cartQuantity > 0 ? (
-            <div className="flex items-center gap-1.5">
-              <div className="flex items-center border border-red-600 rounded-xl bg-red-50 dark:bg-red-950/40 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => onStepQuantity(item, -1)}
-                  className="w-11 h-11 flex items-center justify-center text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
-                  aria-label={`Remove one ${item.name}`}
-                >
-                  <Minus className="w-4 h-4" />
-                </button>
-                <span className="text-sm font-bold tabular-nums px-2 min-w-[26px] text-center text-zinc-950 dark:text-white">
-                  {cartQuantity}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onStepQuantity(item, 1)}
-                  className="w-11 h-11 flex items-center justify-center text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
-                  aria-label={`Add one more ${item.name}`}
-                >
-                  <Plus className="w-4 h-4" />
-                </button>
-              </div>
+            <div className="flex items-center border border-red-600 rounded-lg bg-red-50 dark:bg-red-950/40 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => onStepQuantity(item, -1)}
+                className="w-10 h-11 flex items-center justify-center text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                aria-label={`Remove one ${item.name}`}
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <span className="text-sm font-bold tabular-nums px-2 min-w-[26px] text-center text-zinc-950 dark:text-white">
+                {cartQuantity}
+              </span>
+              <button
+                type="button"
+                onClick={() => onStepQuantity(item, 1)}
+                className="w-10 h-11 flex items-center justify-center text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition-colors"
+                aria-label={`Add one more ${item.name}`}
+              >
+                <Plus className="w-4 h-4" />
+              </button>
             </div>
           ) : (
             <button
               type="button"
               disabled={!item.isAvailable}
               onClick={() => (hasVariants ? onOpenCustomize(item) : onQuickAdd(item))}
-              className="min-h-[44px] px-4 rounded-xl bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-sm font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap shrink-0"
+              className="min-h-[42px] px-4 rounded-lg bg-zinc-950 hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap shrink-0"
             >
               <Plus className="w-4 h-4" />
               <span>
@@ -238,6 +240,7 @@ export const MenuPage: React.FC = () => {
   const [searchInput, setSearchInput] = useState<string>('');
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
   const [filterVegOnly, setFilterVegOnly] = useState<boolean>(false);
+  const [filterItemType, setFilterItemType] = useState<MenuItemType | 'all'>('all');
   const [filterSpicyOnly, setFilterSpicyOnly] = useState<boolean>(false);
   const [filterBestsellerOnly, setFilterBestsellerOnly] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<'default' | 'price_asc' | 'price_desc' | 'name'>('default');
@@ -325,6 +328,15 @@ export const MenuPage: React.FC = () => {
     return map;
   }, [cartItems]);
 
+  const hasHookahItems = useMemo(
+    () => visibleItems.some((item) => item.itemType === 'hookah'),
+    [visibleItems]
+  );
+  const hasBeverageItems = useMemo(
+    () => visibleItems.some((item) => item.itemType === 'beverage'),
+    [visibleItems]
+  );
+
   const filteredItems = useMemo(() => {
     const q = debouncedQuery.trim().toLowerCase();
     return visibleItems
@@ -337,7 +349,9 @@ export const MenuPage: React.FC = () => {
           const matchDesc = item.description.toLowerCase().includes(q);
           if (!matchName && !matchDesc) return false;
         }
-        if (filterVegOnly && !item.isVeg) return false;
+        const resolvedType = resolveMenuItemType(item);
+        if (filterVegOnly && resolvedType !== 'veg' && resolvedType !== 'vegan') return false;
+        if (filterItemType !== 'all' && resolvedType !== filterItemType) return false;
         if (filterSpicyOnly && !item.isSpicy) return false;
         if (filterBestsellerOnly && !item.isBestseller) return false;
 
@@ -354,6 +368,7 @@ export const MenuPage: React.FC = () => {
     selectedCategory,
     debouncedQuery,
     filterVegOnly,
+    filterItemType,
     filterSpicyOnly,
     filterBestsellerOnly,
     sortBy,
@@ -419,6 +434,7 @@ export const MenuPage: React.FC = () => {
   const clearAllFilters = () => {
     setSelectedCategory('all');
     setFilterVegOnly(false);
+    setFilterItemType('all');
     setFilterSpicyOnly(false);
     setFilterBestsellerOnly(false);
     setSearchInput('');
@@ -429,6 +445,7 @@ export const MenuPage: React.FC = () => {
   const hasActiveFilters = Boolean(
     selectedCategory !== 'all' ||
       filterVegOnly ||
+      filterItemType !== 'all' ||
       filterSpicyOnly ||
       filterBestsellerOnly ||
       searchInput.trim()
@@ -440,17 +457,17 @@ export const MenuPage: React.FC = () => {
     <div className="site-container py-6 md:py-8 min-[1200px]:py-10 pb-36 md:pb-14 space-y-6">
       {/* Header */}
       {headerSec?.visible !== false && (
-        <div className="text-center max-w-3xl mx-auto space-y-2">
+        <div className="max-w-3xl space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-6">
           {headerSec?.subtitle && (
-            <span className="text-xs uppercase font-bold tracking-widest text-red-600 dark:text-red-400">
+            <p className="text-xs uppercase font-semibold tracking-[0.12em] text-red-600 dark:text-red-400">
               {headerSec.subtitle}
-            </span>
+            </p>
           )}
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-zinc-100">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100">
             {headerSec?.title || 'Our Handcrafted Menu'}
           </h1>
           {headerSec?.description && (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+            <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
               {headerSec.description}
             </p>
           )}
@@ -458,7 +475,7 @@ export const MenuPage: React.FC = () => {
       )}
 
       {/* Search & Filter Toolbar */}
-      <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-3.5">
+      <div className="bg-white dark:bg-zinc-900 p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-3.5">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Search bar */}
           <div className="relative flex-1 w-full flex items-center">
@@ -472,7 +489,7 @@ export const MenuPage: React.FC = () => {
               placeholder="Search tea, momo, spices, dish name..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full min-h-[44px] pl-10 pr-12 py-2.5 text-base sm:text-sm rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-950 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-red-600"
+              className="w-full min-h-[44px] pl-10 pr-12 py-2 text-base sm:text-sm rounded-lg bg-[#FAF8F5] dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-950 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-red-600"
             />
             {searchInput && (
               <button
@@ -481,7 +498,7 @@ export const MenuPage: React.FC = () => {
                   setSearchInput('');
                   setDebouncedQuery('');
                 }}
-                className="absolute right-0 w-11 h-11 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-white rounded-xl"
+                className="absolute right-0 w-11 h-11 flex items-center justify-center text-zinc-500 hover:text-zinc-800 dark:hover:text-white rounded-lg"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" />
@@ -499,7 +516,7 @@ export const MenuPage: React.FC = () => {
               id="menu-sort"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-              className="w-full sm:w-auto min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm font-semibold rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-red-600"
+              className="w-full sm:w-auto min-h-[44px] px-3.5 py-2 text-base sm:text-sm font-semibold rounded-lg bg-[#FAF8F5] dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 focus:outline-none focus:border-red-600"
             >
               <option value="default">Default Order</option>
               <option value="price_asc">Price: Low to High</option>
@@ -509,15 +526,15 @@ export const MenuPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Horizontally scrollable dietary filter chips (single clean row at 360px) */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2 border-t border-zinc-100 dark:border-zinc-800 flex-nowrap">
+        {/* Harmonized Filter Chips */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-2.5 border-t border-zinc-100 dark:border-zinc-800 flex-nowrap">
           <button
             type="button"
             onClick={() => setFilterVegOnly(!filterVegOnly)}
-            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 border ${
               filterVegOnly
-                ? 'bg-emerald-600 text-white'
-                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                ? 'bg-emerald-700 border-emerald-700 text-white'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400'
             }`}
           >
             <Leaf className="w-3.5 h-3.5" />
@@ -527,10 +544,10 @@ export const MenuPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilterSpicyOnly(!filterSpicyOnly)}
-            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 border ${
               filterSpicyOnly
-                ? 'bg-red-600 text-white'
-                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                ? 'bg-red-600 border-red-600 text-white'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400'
             }`}
           >
             <Flame className="w-3.5 h-3.5" />
@@ -540,21 +557,53 @@ export const MenuPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setFilterBestsellerOnly(!filterBestsellerOnly)}
-            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+            className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 border ${
               filterBestsellerOnly
-                ? 'bg-zinc-950 dark:bg-red-600 text-white'
-                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                ? 'bg-zinc-950 border-zinc-950 dark:bg-red-600 dark:border-red-600 text-white'
+                : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400'
             }`}
           >
             <Star className="w-3.5 h-3.5" />
             <span>Bestseller</span>
           </button>
 
+          {hasBeverageItems && (
+            <button
+              type="button"
+              onClick={() =>
+                setFilterItemType((prev) => (prev === 'beverage' ? 'all' : 'beverage'))
+              }
+              className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 border ${
+                filterItemType === 'beverage'
+                  ? 'bg-zinc-950 border-zinc-950 dark:bg-red-600 dark:border-red-600 text-white'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400'
+              }`}
+            >
+              <span>Beverages</span>
+            </button>
+          )}
+
+          {hasHookahItems && (
+            <button
+              type="button"
+              onClick={() =>
+                setFilterItemType((prev) => (prev === 'hookah' ? 'all' : 'hookah'))
+              }
+              className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 border ${
+                filterItemType === 'hookah'
+                  ? 'bg-zinc-950 border-zinc-950 dark:bg-red-600 dark:border-red-600 text-white'
+                  : 'bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400'
+              }`}
+            >
+              <span>Hookah</span>
+            </button>
+          )}
+
           {hasActiveFilters && (
             <button
               type="button"
               onClick={clearAllFilters}
-              className="min-h-[44px] px-3 rounded-xl text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 font-semibold whitespace-nowrap shrink-0 ml-auto"
+              className="min-h-[40px] px-3 rounded-lg text-xs text-red-600 dark:text-red-400 hover:underline font-semibold whitespace-nowrap shrink-0 ml-auto"
             >
               Clear All
             </button>
@@ -563,7 +612,7 @@ export const MenuPage: React.FC = () => {
       </div>
 
       {/* Sticky Scrollable Category Tabs */}
-      <div className="sticky top-[58px] md:top-[68px] min-[1200px]:top-[74px] z-30 bg-zinc-50/95 dark:bg-zinc-950/95 backdrop-blur-md -mx-4 px-4 sm:-mx-6 sm:px-6 min-[1200px]:mx-0 min-[1200px]:px-0 py-2.5 border-b border-zinc-200/70 dark:border-zinc-800/70">
+      <div className="sticky top-[58px] md:top-[68px] min-[1200px]:top-[74px] z-30 bg-[#FAF8F5]/95 dark:bg-zinc-950/95 backdrop-blur-md -mx-4 px-4 sm:-mx-6 sm:px-6 min-[1200px]:mx-0 min-[1200px]:px-0 py-2 border-b border-zinc-200/80 dark:border-zinc-800">
         <div
           role="tablist"
           aria-label="Menu categories"
@@ -577,10 +626,10 @@ export const MenuPage: React.FC = () => {
             aria-selected={selectedCategory === 'all'}
             type="button"
             onClick={() => handleSelectCategory('all')}
-            className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+            className={`min-h-[42px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
               selectedCategory === 'all'
                 ? 'bg-zinc-950 text-white dark:bg-red-600 dark:text-white'
-                : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400'
             }`}
           >
             All Items ({visibleItems.length})
@@ -598,10 +647,10 @@ export const MenuPage: React.FC = () => {
                 aria-selected={selectedCategory === cat.id}
                 type="button"
                 onClick={() => handleSelectCategory(cat.id)}
-                className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[42px] px-4 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   selectedCategory === cat.id
                     ? 'bg-zinc-950 text-white dark:bg-red-600 dark:text-white'
-                    : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400'
                 }`}
               >
                 {cat.name} ({count})

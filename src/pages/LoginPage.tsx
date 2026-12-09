@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useToast } from '../context/ToastContext';
@@ -18,6 +18,8 @@ import {
   Phone,
   AlertCircle,
   ArrowRight,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
@@ -39,25 +41,40 @@ export const LoginPage: React.FC = () => {
   const [mode, setMode] = useState<'signin' | 'signup' | 'forgot'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const submittingRef = useRef(false);
 
-  // Auto-redirect if already signed in
+  // Auto-redirect if already signed in (wait until active submit finishes saving profile)
   useEffect(() => {
-    if (user) {
-      navigate(explicitRedirect || (isAdmin ? '/admin' : '/'), { replace: true });
+    if (user && !submittingRef.current) {
+      const safeTarget =
+        explicitRedirect && (explicitRedirect !== '/admin' || isAdmin)
+          ? explicitRedirect
+          : isAdmin
+          ? '/admin'
+          : '/';
+      navigate(safeTarget, { replace: true });
     }
   }, [user, isAdmin, navigate, explicitRedirect]);
 
   const handleGoogleSignIn = async () => {
     try {
+      submittingRef.current = true;
       setLoading(true);
       setErrorMsg('');
       const result = await signInWithGoogle();
       showToast({ type: 'success', title: 'Signed in with Google!' });
-      navigate(explicitRedirect || (result.isAdmin ? '/admin' : '/'), { replace: true });
+      const target =
+        explicitRedirect && (explicitRedirect !== '/admin' || result.isAdmin)
+          ? explicitRedirect
+          : result.isAdmin
+          ? '/admin'
+          : '/';
+      navigate(target, { replace: true });
     } catch (err: any) {
       const code = err?.code || '';
       if (import.meta.env.DEV) {
@@ -71,13 +88,14 @@ export const LoginPage: React.FC = () => {
       } else if (code === 'auth/unauthorized-domain') {
         msg = 'This domain is not authorized for Google sign-in. Please contact support or sign in with email.';
       } else if (code === 'auth/operation-not-allowed') {
-        msg = 'Google sign-in is currently unavailable. Please sign in with email.';
+        msg = 'Google sign-in is disabled in Firebase Console. Please enable it or use email sign-in.';
       } else if (code === 'auth/email-not-verified') {
         msg = 'Please verify your Google account email before signing in.';
       }
       setErrorMsg(msg);
       showToast({ type: 'error', title: 'Sign-in Failed', message: msg });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -112,6 +130,7 @@ export const LoginPage: React.FC = () => {
       return;
     }
 
+    submittingRef.current = true;
     setLoading(true);
     markClientCooldown('auth_email_submit');
 
@@ -119,7 +138,13 @@ export const LoginPage: React.FC = () => {
       if (mode === 'signin') {
         const result = await signInWithEmail(cleanedEmail, password);
         showToast({ type: 'success', title: 'Welcome back!' });
-        navigate(explicitRedirect || (result.isAdmin ? '/admin' : '/'), { replace: true });
+        const target =
+          explicitRedirect && (explicitRedirect !== '/admin' || result.isAdmin)
+            ? explicitRedirect
+            : result.isAdmin
+            ? '/admin'
+            : '/';
+        navigate(target, { replace: true });
       } else if (mode === 'signup') {
         const result = await signUpWithEmail(
           cleanedEmail,
@@ -127,12 +152,23 @@ export const LoginPage: React.FC = () => {
           name.trim().slice(0, 100),
           phone.trim().slice(0, 30)
         );
+        const isAdminCandidate = result.email.toLowerCase() === 'teaoclockpokhara@gmail.com' ||
+          result.email.toLowerCase() === 'teaoclockpkr@gmail.com';
         showToast({
-          type: 'success',
+          type: isAdminCandidate && !result.verified ? 'info' : 'success',
           title: 'Account Created!',
-          message: "Your Tea O'Clock profile has been created and saved.",
+          message:
+            isAdminCandidate && !result.verified
+              ? 'Verification email sent. Click the link in your inbox (or sign in with Google) to activate Admin CMS access.'
+              : "Your Tea O'Clock profile has been created and saved.",
         });
-        navigate(explicitRedirect || (result.isAdmin ? '/admin' : '/'), { replace: true });
+        const target =
+          explicitRedirect && (explicitRedirect !== '/admin' || result.isAdmin)
+            ? explicitRedirect
+            : result.isAdmin
+            ? '/admin'
+            : '/';
+        navigate(target, { replace: true });
       } else if (mode === 'forgot') {
         await sendResetEmail(cleanedEmail);
         showToast({
@@ -144,8 +180,9 @@ export const LoginPage: React.FC = () => {
       }
     } catch (err: any) {
       const code = err?.code || '';
+      const rawMsg = String(err?.message || '');
       if (import.meta.env.DEV) {
-        console.warn('Email authentication issue:', code);
+        console.warn('Email authentication issue:', code, rawMsg);
       }
       let msg = getReadableFirestoreError(err);
       if (
@@ -161,22 +198,29 @@ export const LoginPage: React.FC = () => {
         msg = 'Password should be at least 8 characters with letters and numbers.';
       } else if (code === 'auth/invalid-email') {
         msg = 'Please enter a valid email address.';
+      } else if (code === 'auth/user-disabled') {
+        msg = 'This account has been disabled. Please contact support.';
       } else if (code === 'auth/too-many-requests') {
         msg = 'Too many attempts. Please wait a moment and try again.';
       } else if (code === 'auth/network-request-failed') {
         msg = 'Network error. Please check your internet connection and try again.';
       } else if (code === 'auth/unauthorized-domain') {
-        msg = 'This domain is not authorized for authentication. Please contact support.';
+        msg = 'This domain is not authorized for authentication in Firebase Console.';
       } else if (
         code === 'auth/operation-not-allowed' ||
         code === 'auth/configuration-not-found' ||
-        code === 'auth/admin-restricted-operation'
+        code === 'auth/admin-restricted-operation' ||
+        rawMsg.includes('PASSWORD_LOGIN_DISABLED')
       ) {
-        msg = 'Email sign-in is currently unavailable. Please contact the administrator.';
+        msg =
+          'Email & Password sign-in is disabled on this Firebase project. Enable Email/Password in Firebase Console (Authentication → Sign-in method) and click Save, or use Google Sign-In above.';
+      } else if (code.startsWith('auth/')) {
+        msg = 'Authentication could not be completed. Please try again or use Google Sign-In.';
       }
       setErrorMsg(msg);
       showToast({ type: 'error', title: 'Authentication Error', message: msg });
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -285,7 +329,7 @@ export const LoginPage: React.FC = () => {
                     inputMode="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    placeholder="9864494204"
+                    placeholder="9856004204"
                     className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                   />
                 </div>
@@ -315,12 +359,18 @@ export const LoginPage: React.FC = () => {
           {mode !== 'forgot' && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="font-bold text-zinc-700 dark:text-zinc-300 text-sm">Password:</label>
+                <label
+                  htmlFor="login-password"
+                  className="font-bold text-zinc-700 dark:text-zinc-300 text-sm"
+                >
+                  Password:
+                </label>
                 {mode === 'signin' && (
                   <button
                     type="button"
                     onClick={() => {
                       setErrorMsg('');
+                      setShowPassword(false);
                       setMode('forgot');
                     }}
                     className="text-red-600 dark:text-red-400 hover:underline text-xs py-1 font-medium"
@@ -330,9 +380,10 @@ export const LoginPage: React.FC = () => {
                 )}
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="password"
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
                   autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -340,8 +391,18 @@ export const LoginPage: React.FC = () => {
                   required
                   minLength={mode === 'signup' ? 8 : 6}
                   maxLength={128}
-                  className="w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                  className="w-full min-h-[44px] pl-10 pr-12 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/60 dark:hover:bg-zinc-700/60 transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
               {mode === 'signup' && (
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1.5">
@@ -378,6 +439,7 @@ export const LoginPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setErrorMsg('');
+                  setShowPassword(false);
                   setMode('signup');
                 }}
                 className="font-bold text-red-600 dark:text-red-400 hover:underline py-2 px-1"
@@ -392,6 +454,7 @@ export const LoginPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setErrorMsg('');
+                  setShowPassword(false);
                   setMode('signin');
                 }}
                 className="font-bold text-red-600 dark:text-red-400 hover:underline py-2 px-1"

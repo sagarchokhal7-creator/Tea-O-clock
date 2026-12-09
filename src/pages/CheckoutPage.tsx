@@ -13,8 +13,6 @@ import { CheckoutSteps } from '../components/common/CheckoutSteps';
 import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
 import { getRemainingCooldownSeconds, markClientCooldown } from '../lib/urlSafety';
 import {
-  UtensilsCrossed,
-  ShoppingBag,
   Bike,
   QrCode,
   Banknote,
@@ -28,7 +26,7 @@ import {
 } from 'lucide-react';
 
 type FieldErrors = Partial<
-  Record<'customerName' | 'customerPhone' | 'tableNo' | 'deliveryAddress', string>
+  Record<'customerName' | 'customerPhone' | 'deliveryAddress', string>
 >;
 
 interface ConfirmedOrderSnapshot {
@@ -36,7 +34,6 @@ interface ConfirmedOrderSnapshot {
   total: number;
   estimateLabel: string;
   orderType: OrderType;
-  tableNo?: string;
   paymentMethod: 'cash' | 'qr_counter';
   items: CartItem[];
 }
@@ -48,8 +45,7 @@ export const CheckoutPage: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
-  const [orderType, setOrderType] = useState<OrderType>('dine-in');
-  const [tableNo, setTableNo] = useState<string>('Table 4');
+  const orderType: OrderType = 'delivery';
   const [deliveryAddress, setDeliveryAddress] = useState<string>('');
   const [customerName, setCustomerName] = useState<string>(
     user?.displayName || profile?.name || ''
@@ -61,7 +57,6 @@ export const CheckoutPage: React.FC = () => {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrderSnapshot | null>(null);
 
-  const tableInputRef = useRef<HTMLInputElement | null>(null);
   const addressInputRef = useRef<HTMLTextAreaElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
@@ -96,8 +91,7 @@ export const CheckoutPage: React.FC = () => {
   }
 
   // Delivery fee is only charged if orderType is delivery
-  const actualDeliveryFee =
-    orderType === 'delivery' && settings.deliveryEnabled ? settings.deliveryFee : 0;
+  const actualDeliveryFee = settings.deliveryEnabled ? settings.deliveryFee : 0;
   const taxableAmount = Math.max(0, subtotal - discount);
   const tax = (taxableAmount * settings.taxPercentage) / 100;
   const serviceCharge = (taxableAmount * settings.serviceChargePercentage) / 100;
@@ -105,7 +99,6 @@ export const CheckoutPage: React.FC = () => {
 
   const focusFirstError = (errors: FieldErrors) => {
     const order: (keyof FieldErrors)[] = [
-      'tableNo',
       'deliveryAddress',
       'customerName',
       'customerPhone',
@@ -113,9 +106,7 @@ export const CheckoutPage: React.FC = () => {
     for (const key of order) {
       if (!errors[key]) continue;
       const target =
-        key === 'tableNo'
-          ? tableInputRef.current
-          : key === 'deliveryAddress'
+        key === 'deliveryAddress'
           ? addressInputRef.current
           : key === 'customerName'
           ? nameInputRef.current
@@ -155,10 +146,7 @@ export const CheckoutPage: React.FC = () => {
 
     // Inline field validation
     const errors: FieldErrors = {};
-    if (orderType === 'dine-in' && !tableNo.trim()) {
-      errors.tableNo = 'Please enter your table number or seating area.';
-    }
-    if (orderType === 'delivery' && !deliveryAddress.trim()) {
+    if (!deliveryAddress.trim()) {
       errors.deliveryAddress = 'Please enter your delivery address and nearby landmark.';
     }
     if (!customerName.trim()) {
@@ -250,7 +238,7 @@ export const CheckoutPage: React.FC = () => {
 
       verifiedSubtotal = Math.round(verifiedSubtotal * 100) / 100;
 
-      if (orderType === 'delivery' && verifiedSubtotal < settings.minOrderAmount) {
+      if (verifiedSubtotal < settings.minOrderAmount) {
         showToast({
           type: 'error',
           title: 'Minimum Order Not Met',
@@ -287,8 +275,7 @@ export const CheckoutPage: React.FC = () => {
         }
       }
 
-      const verifiedDeliveryFee =
-        orderType === 'delivery' && settings.deliveryEnabled ? settings.deliveryFee : 0;
+      const verifiedDeliveryFee = settings.deliveryEnabled ? settings.deliveryFee : 0;
       const verifiedTaxable = Math.max(0, verifiedSubtotal - verifiedDiscount);
       const verifiedTax = Math.round(((verifiedTaxable * settings.taxPercentage) / 100) * 100) / 100;
       const verifiedService =
@@ -302,21 +289,11 @@ export const CheckoutPage: React.FC = () => {
       const orderId = `ord-${Date.now()}`;
       const trimmedNotes = notes.trim().slice(0, 500);
       const trimmedName = customerName.trim().slice(0, 100);
-      const trimmedTable = tableNo.trim().slice(0, 60);
       const trimmedAddress = deliveryAddress.trim().slice(0, 300);
 
       const dineInPrep = settings.defaultPrepTimeMinutes || 25;
-      const takeawayPrep = settings.takeawayPrepMinutes ?? 15;
-      const computedEstimatedMinutes =
-        orderType === 'takeaway'
-          ? takeawayPrep
-          : orderType === 'delivery'
-          ? dineInPrep + 15
-          : dineInPrep;
-      const estimateLabel =
-        orderType === 'delivery'
-          ? settings.deliveryTimeEstimate || '30–45 mins'
-          : `~${computedEstimatedMinutes} minutes`;
+      const computedEstimatedMinutes = dineInPrep + 15;
+      const estimateLabel = settings.deliveryTimeEstimate || '30–45 mins';
 
       const newOrder: Order = stripUndefined({
         id: orderId,
@@ -325,8 +302,7 @@ export const CheckoutPage: React.FC = () => {
         customerPhone: customerPhone.trim().slice(0, 20),
         customerEmail: (user.email || '').slice(0, 120),
         orderType,
-        ...(orderType === 'dine-in' ? { tableNo: trimmedTable } : {}),
-        ...(orderType === 'delivery' ? { deliveryAddress: trimmedAddress } : {}),
+        deliveryAddress: trimmedAddress,
         items: verifiedItems,
         subtotal: verifiedSubtotal,
         discount: verifiedDiscount,
@@ -359,7 +335,6 @@ export const CheckoutPage: React.FC = () => {
         total: verifiedTotal,
         estimateLabel,
         orderType,
-        tableNo: orderType === 'dine-in' ? trimmedTable : undefined,
         paymentMethod,
         items: verifiedItems,
       });
@@ -410,18 +385,11 @@ export const CheckoutPage: React.FC = () => {
           <div className="flex justify-between text-sm">
             <span className="text-zinc-500 dark:text-zinc-400">Service Type</span>
             <span className="font-bold uppercase text-zinc-950 dark:text-zinc-100">
-              {confirmedOrder.orderType}{' '}
-              {confirmedOrder.orderType === 'dine-in' && confirmedOrder.tableNo
-                ? `(${confirmedOrder.tableNo})`
-                : ''}
+              {confirmedOrder.orderType}
             </span>
           </div>
           <div className="flex justify-between text-sm">
-            <span className="text-zinc-500 dark:text-zinc-400">
-              {confirmedOrder.orderType === 'delivery'
-                ? 'Est. Delivery Time'
-                : 'Est. Preparation Time'}
-            </span>
+            <span className="text-zinc-500 dark:text-zinc-400">Est. Delivery Time</span>
             <span className="font-bold text-red-600 dark:text-red-400 flex items-center gap-1">
               <Clock className="w-4 h-4" />
               {confirmedOrder.estimateLabel}
@@ -431,8 +399,8 @@ export const CheckoutPage: React.FC = () => {
             <span className="text-zinc-500 dark:text-zinc-400">Payment Instructions</span>
             <span className="font-bold text-zinc-950 dark:text-zinc-100">
               {confirmedOrder.paymentMethod === 'cash'
-                ? 'Cash at Counter / Delivery'
-                : 'Scan QR at Counter / Table'}
+                ? 'Cash on Delivery'
+                : 'Scan QR Now or on Delivery'}
             </span>
           </div>
 
@@ -530,142 +498,56 @@ export const CheckoutPage: React.FC = () => {
       <form onSubmit={handlePlaceOrder} noValidate className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
         {/* Left 2 Cols: Form */}
         <div className="lg:col-span-2 space-y-6 min-w-0">
-          {/* Order Type Selector */}
+          {/* Delivery Details */}
           <div className="bg-white dark:bg-zinc-900 p-4 sm:p-6 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-4">
-            <h2 className="font-serif font-bold text-lg text-zinc-950 dark:text-zinc-100">
-              1. Choose Order Type
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => setOrderType('dine-in')}
-                className={`min-h-[56px] p-3.5 sm:p-4 rounded-xl border flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 text-left sm:text-center transition-colors ${
-                  orderType === 'dine-in'
-                    ? 'border-red-600 bg-red-50 dark:bg-red-950/30 text-zinc-950 dark:text-red-300'
-                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 sm:flex-col sm:gap-1.5">
-                  <UtensilsCrossed className="w-5 h-5 shrink-0" />
-                  <span className="text-sm font-bold">Dine-In</span>
-                </div>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                  ~{settings.defaultPrepTimeMinutes || 25} min prep
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setOrderType('takeaway')}
-                className={`min-h-[56px] p-3.5 sm:p-4 rounded-xl border flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 text-left sm:text-center transition-colors ${
-                  orderType === 'takeaway'
-                    ? 'border-red-600 bg-red-50 dark:bg-red-950/30 text-zinc-950 dark:text-red-300'
-                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 sm:flex-col sm:gap-1.5">
-                  <ShoppingBag className="w-5 h-5 shrink-0" />
-                  <span className="text-sm font-bold">Takeaway</span>
-                </div>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                  ~{settings.takeawayPrepMinutes ?? 15} min pick-up
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setOrderType('delivery')}
-                className={`min-h-[56px] p-3.5 sm:p-4 rounded-xl border flex flex-row sm:flex-col items-center justify-between sm:justify-center gap-2 text-left sm:text-center transition-colors ${
-                  orderType === 'delivery'
-                    ? 'border-red-600 bg-red-50 dark:bg-red-950/30 text-zinc-950 dark:text-red-300'
-                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                }`}
-              >
-                <div className="flex items-center gap-2.5 sm:flex-col sm:gap-1.5">
-                  <Bike className="w-5 h-5 shrink-0" />
-                  <span className="text-sm font-bold">Delivery</span>
-                </div>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
-                  {settings.deliveryTimeEstimate || '30–45 mins'}
-                </span>
-              </button>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-serif font-bold text-lg text-zinc-950 dark:text-zinc-100">
+                1. Delivery Details
+              </h2>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-600 dark:text-red-400">
+                <Bike className="w-4 h-4 shrink-0" />
+                <span>{settings.deliveryTimeEstimate || '30–45 mins'}</span>
+              </span>
             </div>
 
-            {orderType === 'dine-in' && (
-              <div className="pt-2">
-                <label
-                  htmlFor="checkout-table"
-                  className="text-sm font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5"
-                >
-                  Table Number or Seating Area:
-                </label>
-                <input
-                  id="checkout-table"
-                  ref={tableInputRef}
-                  type="text"
-                  maxLength={60}
-                  placeholder="e.g. Table 4 (Balcony) or Garden Table 2"
-                  value={tableNo}
-                  onChange={(e) => {
-                    setTableNo(e.target.value);
-                    if (fieldErrors.tableNo) setFieldErrors((prev) => ({ ...prev, tableNo: undefined }));
-                  }}
-                  aria-invalid={Boolean(fieldErrors.tableNo)}
-                  className={`w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none ${
-                    fieldErrors.tableNo
-                      ? 'border-red-600'
-                      : 'border-zinc-300 dark:border-zinc-700 focus:border-red-600'
-                  }`}
-                />
-                {fieldErrors.tableNo && (
-                  <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400 mt-1.5">
-                    {fieldErrors.tableNo}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {orderType === 'delivery' && (
-              <div className="pt-2 space-y-2">
-                <label
-                  htmlFor="checkout-address"
-                  className="text-sm font-bold text-zinc-700 dark:text-zinc-300 block"
-                >
-                  Delivery Address &amp; Landmark in Pokhara:
-                </label>
-                <textarea
-                  id="checkout-address"
-                  ref={addressInputRef}
-                  rows={2}
-                  autoComplete="street-address"
-                  maxLength={300}
-                  placeholder="e.g. Hotel Mountain View, Room 204, Baidam 6, Lakeside, Pokhara"
-                  value={deliveryAddress}
-                  onChange={(e) => {
-                    setDeliveryAddress(e.target.value);
-                    if (fieldErrors.deliveryAddress) {
-                      setFieldErrors((prev) => ({ ...prev, deliveryAddress: undefined }));
-                    }
-                  }}
-                  aria-invalid={Boolean(fieldErrors.deliveryAddress)}
-                  className={`w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none ${
-                    fieldErrors.deliveryAddress
-                      ? 'border-red-600'
-                      : 'border-zinc-300 dark:border-zinc-700 focus:border-red-600'
-                  }`}
-                />
-                {fieldErrors.deliveryAddress && (
-                  <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
-                    {fieldErrors.deliveryAddress}
-                  </p>
-                )}
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Standard delivery charge: {formatNPR(settings.deliveryFee)} (Min order:{' '}
-                  {formatNPR(settings.minOrderAmount)}).
+            <div className="space-y-2">
+              <label
+                htmlFor="checkout-address"
+                className="text-sm font-bold text-zinc-700 dark:text-zinc-300 block"
+              >
+                Delivery Address &amp; Landmark in Pokhara:
+              </label>
+              <textarea
+                id="checkout-address"
+                ref={addressInputRef}
+                rows={2}
+                autoComplete="street-address"
+                maxLength={300}
+                placeholder="e.g. Hotel Mountain View, Room 204, Baidam 6, Lakeside, Pokhara"
+                value={deliveryAddress}
+                onChange={(e) => {
+                  setDeliveryAddress(e.target.value);
+                  if (fieldErrors.deliveryAddress) {
+                    setFieldErrors((prev) => ({ ...prev, deliveryAddress: undefined }));
+                  }
+                }}
+                aria-invalid={Boolean(fieldErrors.deliveryAddress)}
+                className={`w-full px-3.5 py-2.5 text-base sm:text-sm rounded-xl border bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none ${
+                  fieldErrors.deliveryAddress
+                    ? 'border-red-600'
+                    : 'border-zinc-300 dark:border-zinc-700 focus:border-red-600'
+                }`}
+              />
+              {fieldErrors.deliveryAddress && (
+                <p role="alert" className="text-xs font-medium text-red-600 dark:text-red-400">
+                  {fieldErrors.deliveryAddress}
                 </p>
-              </div>
-            )}
+              )}
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Standard delivery charge: {formatNPR(settings.deliveryFee)} (Min order:{' '}
+                {formatNPR(settings.minOrderAmount)}).
+              </p>
+            </div>
           </div>
 
           {/* Customer Details */}
@@ -731,7 +613,7 @@ export const CheckoutPage: React.FC = () => {
                       setFieldErrors((prev) => ({ ...prev, customerPhone: undefined }));
                     }
                   }}
-                  placeholder="e.g. 9864494204"
+                  placeholder="e.g. 9856004204"
                   aria-invalid={Boolean(fieldErrors.customerPhone)}
                   className={`w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none ${
                     fieldErrors.customerPhone
@@ -791,7 +673,7 @@ export const CheckoutPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-sm font-bold">Pay with Cash</p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Pay at counter or on delivery</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Pay cash on delivery</p>
                 </div>
               </button>
 
@@ -809,7 +691,7 @@ export const CheckoutPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-sm font-bold">QR Payment (FonePay / eSewa)</p>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Scan QR code at table or now</p>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">Scan QR code now or on delivery</p>
                 </div>
               </button>
             </div>
@@ -827,7 +709,7 @@ export const CheckoutPage: React.FC = () => {
                     FonePay &amp; Mobile Banking QR
                   </p>
                   <p className="text-zinc-600 dark:text-zinc-400">
-                    You can scan this QR right now or scan the printed standee at your table when food arrives.
+                    You can scan this QR right now or pay via QR when your food arrives.
                   </p>
                   <p className="text-zinc-500 dark:text-zinc-400 font-medium">
                     Account Name: {settings.qrAccountName || settings.brandName}

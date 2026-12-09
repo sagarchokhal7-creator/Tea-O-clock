@@ -73,6 +73,16 @@ export interface MenuItemVariant {
   price: number;
 }
 
+export type MenuItemType =
+  | 'veg'
+  | 'non-veg'
+  | 'vegan'
+  | 'beverage'
+  | 'hookah'
+  | 'dessert'
+  | 'other'
+  | 'none';
+
 export interface MenuItem {
   id: string;
   name: string;
@@ -82,6 +92,8 @@ export interface MenuItem {
   variants?: MenuItemVariant[];
   imageUrl: string;
   isVeg: boolean;
+  itemType?: MenuItemType;
+  customTag?: string;
   isSpicy: boolean;
   isBestseller: boolean;
   isAvailable: boolean;

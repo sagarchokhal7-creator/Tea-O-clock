@@ -31,7 +31,7 @@ import {
   Star,
   Trash2,
   Edit2,
-  Sparkles,
+  MessageSquare,
   LogIn,
   X,
 } from 'lucide-react';
@@ -264,13 +264,13 @@ export const ReviewsPage: React.FC = () => {
     <div className="site-container py-6 md:py-8 min-[1200px]:py-10 pb-24 md:pb-12 space-y-10">
       {/* Header */}
       {headerSec?.visible !== false && (
-        <div className="text-center max-w-2xl mx-auto space-y-2">
+        <div className="max-w-2xl space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-6">
           {headerSec?.subtitle && (
-            <span className="text-xs uppercase font-bold tracking-widest text-red-600 dark:text-red-400">
+            <p className="text-xs uppercase font-semibold tracking-[0.12em] text-red-600 dark:text-red-400">
               {headerSec.subtitle}
-            </span>
+            </p>
           )}
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-zinc-100">
+          <h1 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100">
             {headerSec?.title || 'Words from Our Guests'}
           </h1>
           {headerSec?.description && (
@@ -282,24 +282,24 @@ export const ReviewsPage: React.FC = () => {
       )}
 
       {/* Ratings Overview Card */}
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl p-6 sm:p-8 border border-zinc-200/80 dark:border-zinc-800 grid grid-cols-1 md:grid-cols-3 gap-8 items-center">
+      <div className="bg-white dark:bg-zinc-900 rounded-xl p-6 sm:p-8 border border-zinc-200 dark:border-zinc-800 grid grid-cols-1 md:grid-cols-3 gap-8 items-center">
         {/* Left score */}
-        <div className="text-center md:border-r border-zinc-200/80 dark:border-zinc-800 md:pr-6 space-y-2">
-          <span className="font-serif text-6xl font-black tabular-nums text-zinc-950 dark:text-white">
+        <div className="text-center md:border-r border-zinc-200 dark:border-zinc-800 md:pr-6 space-y-2">
+          <span className="font-serif text-5xl font-bold tabular-nums text-zinc-950 dark:text-white">
             {stats.avg.toFixed(1)}
           </span>
           <div className="flex items-center justify-center gap-1 text-red-600">
             {[...Array(5)].map((_, i) => (
               <Star
                 key={i}
-                className={`w-5 h-5 ${
+                className={`w-4 h-4 ${
                   i < Math.round(stats.avg) ? 'fill-red-600' : 'text-zinc-300 dark:text-zinc-700'
                 }`}
               />
             ))}
           </div>
           <p className="text-xs text-zinc-600 dark:text-zinc-400">
-            Based on {stats.count} verified guest stories
+            Based on {stats.count} guest {stats.count === 1 ? 'review' : 'reviews'}
           </p>
         </div>
 
@@ -313,9 +313,9 @@ export const ReviewsPage: React.FC = () => {
                 <span className="w-12 text-zinc-600 dark:text-zinc-400 flex items-center gap-1 tabular-nums">
                   {stars} <Star className="w-3 h-3 fill-red-600 text-red-600 inline" />
                 </span>
-                <div className="flex-1 h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                <div className="flex-1 h-2 rounded-sm bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
                   <div
-                    className="h-full bg-red-600 rounded-full transition-all duration-500"
+                    className="h-full bg-red-600 rounded-sm transition-all duration-500"
                     style={{ width: `${percent}%` }}
                   />
                 </div>
@@ -441,12 +441,12 @@ export const ReviewsPage: React.FC = () => {
 
                     {/* Public Reply by Admin */}
                     {rev.reply && (
-                      <div className="p-3.5 rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-200/70 dark:border-red-900/40 text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
-                        <p className="font-bold text-zinc-950 dark:text-red-300 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-red-600" />
-                          <span>Tea O'Clock Team Response:</span>
+                      <div className="p-3.5 rounded-lg bg-[#FAF8F5] dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
+                        <p className="font-bold text-zinc-950 dark:text-zinc-100 flex items-center gap-1.5">
+                          <MessageSquare className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+                          <span>Tea O&apos;Clock Team Response:</span>
                         </p>
-                        <p className="italic">"{rev.reply}"</p>
+                        <p className="italic">&ldquo;{rev.reply}&rdquo;</p>
                       </div>
                     )}
                   </div>

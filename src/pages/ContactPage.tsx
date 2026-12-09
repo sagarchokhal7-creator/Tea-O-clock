@@ -117,11 +117,11 @@ export const ContactPage: React.FC = () => {
   return (
     <div className="site-container py-6 md:py-8 min-[1200px]:py-10 pb-24 md:pb-12 space-y-10">
       {/* Title */}
-      <div className="text-center max-w-2xl mx-auto space-y-2">
-        <span className="text-xs uppercase font-bold tracking-widest text-red-600 dark:text-red-400">
+      <div className="max-w-2xl space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-6">
+        <p className="text-xs uppercase font-semibold tracking-[0.12em] text-red-600 dark:text-red-400">
           {headerSec?.subtitle || "We'd Love to Hear From You"}
-        </span>
-        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-zinc-950 dark:text-zinc-100">
+        </p>
+        <h1 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100">
           {headerSec?.title || 'Get In Touch & Visit Us'}
         </h1>
         <p className="text-sm text-zinc-600 dark:text-zinc-400">
@@ -146,10 +146,10 @@ export const ContactPage: React.FC = () => {
                 <div>
                   <p className="font-bold text-zinc-950 dark:text-zinc-100">Phone (Click to call):</p>
                   <a
-                    href={`tel:+977${settings.phone || '9864494204'}`}
+                    href={`tel:+977${settings.phone || '9856004204'}`}
                     className="text-zinc-600 dark:text-zinc-400 hover:text-red-600 font-semibold"
                   >
-                    +977 {settings.phone || '9864494204'}
+                    +977 {settings.phone || '9856004204'}
                   </a>
                 </div>
               </div>
@@ -161,12 +161,12 @@ export const ContactPage: React.FC = () => {
                 <div>
                   <p className="font-bold text-zinc-950 dark:text-zinc-100">WhatsApp Chat:</p>
                   <a
-                    href={`https://wa.me/977${settings.whatsapp || '9864494204'}`}
+                    href={`https://wa.me/977${settings.whatsapp || '9856004204'}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-emerald-600 hover:underline font-semibold"
                   >
-                    Chat on WhatsApp (+977 {settings.whatsapp || '9864494204'})
+                    Chat on WhatsApp (+977 {settings.whatsapp || '9856004204'})
                   </a>
                 </div>
               </div>
@@ -178,10 +178,10 @@ export const ContactPage: React.FC = () => {
                 <div>
                   <p className="font-bold text-zinc-950 dark:text-zinc-100">Email Address:</p>
                   <a
-                    href={`mailto:${settings.email || 'teaoclockpkr@gmail.com'}`}
+                    href={`mailto:${settings.email || 'teaoclockpokhara@gmail.com'}`}
                     className="text-zinc-600 dark:text-zinc-400 hover:text-red-600 font-semibold"
                   >
-                    {settings.email || 'teaoclockpkr@gmail.com'}
+                    {settings.email || 'teaoclockpokhara@gmail.com'}
                   </a>
                 </div>
               </div>
@@ -303,7 +303,7 @@ export const ContactPage: React.FC = () => {
                   maxLength={30}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="e.g. 9864494204"
+                  placeholder="e.g. 9856004204"
                   className="w-full min-h-[44px] px-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
                 />
               </div>

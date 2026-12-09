@@ -51,9 +51,6 @@ export const AdminCustomers: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load customers:', error);
-        }
         setLoading(false);
         showToast({
           type: 'error',
@@ -72,11 +69,7 @@ export const AdminCustomers: React.FC = () => {
             .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
         );
       },
-      (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load orders for customer count:', error);
-        }
-      }
+      () => {}
     );
 
     return () => {
@@ -99,8 +92,8 @@ export const AdminCustomers: React.FC = () => {
     try {
       setSaving(true);
       await updateDoc(doc(db, 'users', editingCustomer.uid), {
-        name: editName.trim(),
-        phone: editPhone.trim(),
+        name: editName.trim().slice(0, 100),
+        phone: editPhone.trim().slice(0, 30),
         role: editRole,
       });
       showToast({

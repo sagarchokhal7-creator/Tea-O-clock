@@ -50,8 +50,7 @@ export const AboutPage: React.FC = () => {
         setGallery(source.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
         setGalleryLoading(false);
       },
-      (err) => {
-        console.error('Failed to load gallery inside About:', err);
+      () => {
         setGallery([]);
         setGalleryLoading(false);
       }
@@ -145,45 +144,51 @@ export const AboutPage: React.FC = () => {
       {/* Narrative Section */}
       {(!missionSection || missionSection.visible !== false) && (
         <section className="site-container">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
-            <div className="space-y-5 flex flex-col justify-center">
-              <h2 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100 leading-tight text-balance">
-                {missionSection?.title || 'Rooted in Himalayan Mist & Sacred Mountain Waters'}
-              </h2>
-              <p className="text-zinc-600 dark:text-zinc-300 text-sm leading-relaxed">
-                {missionSection?.description ||
-                  "Nepal's tea culture runs deep into the verdant valleys of eastern hills."}
-              </p>
-              {missionSection?.extra?.secondParagraph && (
-                <p className="text-zinc-600 dark:text-zinc-300 text-sm leading-relaxed">
-                  {missionSection.extra.secondParagraph}
+          <div className="bg-white dark:bg-zinc-900 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 grid grid-cols-1 lg:grid-cols-12 items-stretch">
+            <div className="lg:col-span-6 p-6 sm:p-10 space-y-5 flex flex-col justify-between">
+              <div className="space-y-4">
+                <h2 className="font-serif text-3xl sm:text-4xl font-bold text-zinc-950 dark:text-zinc-100 leading-tight text-balance">
+                  {missionSection?.title || 'Rooted in Himalayan Mist & Pure Mountain Waters'}
+                </h2>
+                <p className="text-zinc-600 dark:text-zinc-300 text-sm sm:text-base leading-relaxed">
+                  {missionSection?.description ||
+                    "Nepal's tea culture runs deep into the verdant valleys of eastern hills."}
                 </p>
-              )}
-
-              <div className="grid grid-cols-2 gap-4 pt-1">
-                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
-                  <Leaf className="w-6 h-6 text-zinc-950 dark:text-white mb-2" />
-                  <h4 className="font-bold text-sm text-zinc-950 dark:text-zinc-100">
-                    {missionSection?.extra?.card1Title || '100% Organic Sourcing'}
-                  </h4>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
-                    {missionSection?.extra?.card1Desc || 'Zero synthetic fertilizers or pesticides.'}
+                {missionSection?.extra?.secondParagraph && (
+                  <p className="text-zinc-600 dark:text-zinc-300 text-sm leading-relaxed">
+                    {missionSection.extra.secondParagraph}
                   </p>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-5 border-t border-zinc-200 dark:border-zinc-800">
+                <div className="flex items-start gap-3">
+                  <Leaf className="w-5 h-5 text-zinc-950 dark:text-white shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="font-bold text-sm text-zinc-950 dark:text-zinc-100">
+                      {missionSection?.extra?.card1Title || '100% Organic Sourcing'}
+                    </h4>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                      {missionSection?.extra?.card1Desc || 'Zero synthetic fertilizers or pesticides.'}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
-                  <Heart className="w-6 h-6 text-red-600 mb-2" />
-                  <h4 className="font-bold text-sm text-zinc-950 dark:text-zinc-100">
-                    {missionSection?.extra?.card2Title || 'Fair Trade Support'}
-                  </h4>
-                  <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
-                    {missionSection?.extra?.card2Desc || 'Ethical wages directly to farming families.'}
-                  </p>
+                <div className="flex items-start gap-3">
+                  <Heart className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="font-bold text-sm text-zinc-950 dark:text-zinc-100">
+                      {missionSection?.extra?.card2Title || 'Fair Trade Support'}
+                    </h4>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                      {missionSection?.extra?.card2Desc || 'Ethical wages directly to farming families.'}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div className="relative aspect-[4/3] overflow-hidden rounded-2xl border border-zinc-200/80 dark:border-zinc-800">
+            <div className="lg:col-span-6 relative min-h-[280px] lg:min-h-full bg-zinc-900">
               <SmartImage
                 src={missionSection?.imageUrl}
                 fallback={RESTAURANT_IMAGES.lakesideBalcony}
@@ -197,9 +202,9 @@ export const AboutPage: React.FC = () => {
 
       {/* Inside Our Lakeside Restaurant Photography Showcase */}
       <section className="site-container">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <p className="text-xs font-bold uppercase tracking-widest text-red-600 dark:text-red-400 mb-1.5">
-            Our Tea House & Kitchen
+        <div className="max-w-2xl mb-8 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-red-600 dark:text-red-400 mb-1.5">
+            Our Tea House &amp; Kitchen
           </p>
           <h2 className="font-serif text-3xl font-bold text-zinc-950 dark:text-zinc-100 text-balance">
             Craftsmanship in Every Room
@@ -213,17 +218,17 @@ export const AboutPage: React.FC = () => {
           {ABOUT_SPACES.map((space, idx) => (
             <div
               key={idx}
-              className="group relative aspect-[4/3] rounded-2xl overflow-hidden bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800"
+              className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
             >
               <SmartImage
                 src={space.src}
                 fallback={RESTAURANT_IMAGES.heroLakeside}
                 alt={space.title}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/10 p-6 flex flex-col justify-end">
-                <h3 className="font-serif text-lg font-bold text-white drop-shadow-sm">{space.title}</h3>
-                <p className="text-xs text-zinc-200 mt-1 drop-shadow-sm">{space.subtitle}</p>
+              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-6 flex flex-col justify-end">
+                <h3 className="font-serif text-lg font-bold text-white">{space.title}</h3>
+                <p className="text-xs text-zinc-200 mt-1">{space.subtitle}</p>
               </div>
             </div>
           ))}
@@ -343,7 +348,7 @@ export const AboutPage: React.FC = () => {
           </div>
 
           {/* Interactive Category Filter Controls */}
-          <div className="flex items-center justify-center gap-2 overflow-x-auto pb-1">
+          <div className="flex items-center justify-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {galleryCategories.map((cat) => (
               <button
                 key={cat.id}
@@ -352,10 +357,10 @@ export const AboutPage: React.FC = () => {
                   setActiveCategory(cat.id);
                   setLightboxIndex(null);
                 }}
-                className={`px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                   activeCategory === cat.id
                     ? 'bg-zinc-950 text-white dark:bg-red-600 dark:text-white'
-                    : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                    : 'bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400'
                 }`}
               >
                 {cat.label}
@@ -366,11 +371,11 @@ export const AboutPage: React.FC = () => {
           {galleryLoading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 animate-pulse">
               {[1, 2, 3].map((i) => (
-                <div key={i} className="aspect-[4/3] rounded-2xl bg-zinc-200 dark:bg-zinc-800" />
+                <div key={i} className="aspect-[4/3] rounded-xl bg-zinc-200 dark:bg-zinc-800" />
               ))}
             </div>
           ) : filteredGallery.length === 0 ? (
-            <div className="p-10 text-center bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
+            <div className="p-10 text-center bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400">
               <ImageIcon className="w-10 h-10 mx-auto mb-2 text-zinc-300 dark:text-zinc-600" />
               <p className="text-xs font-semibold">
                 {gallery.length === 0
@@ -384,19 +389,19 @@ export const AboutPage: React.FC = () => {
                 <div
                   key={item.id || index}
                   onClick={() => setLightboxIndex(index)}
-                  className="group relative aspect-[4/3] rounded-2xl overflow-hidden cursor-pointer border border-zinc-200/80 dark:border-zinc-800 bg-zinc-900"
+                  className="group relative aspect-[4/3] rounded-xl overflow-hidden cursor-pointer border border-zinc-200 dark:border-zinc-800 bg-zinc-900"
                 >
                   <SmartImage
                     src={item.imageUrl}
                     fallback={RESTAURANT_IMAGES.heroLakeside}
                     alt={item.caption}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/35 to-black/10 p-5 flex flex-col justify-between">
-                    <div className="self-end p-2 rounded-xl bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent p-5 flex flex-col justify-between">
+                    <div className="self-end p-2 rounded-lg bg-black/60 text-white opacity-0 group-hover:opacity-100 transition-opacity">
                       <Maximize2 className="w-4 h-4" />
                     </div>
-                    <p className="text-white text-sm font-semibold drop-shadow-sm">{item.caption}</p>
+                    <p className="text-white text-sm font-semibold">{item.caption}</p>
                   </div>
                 </div>
               ))}
@@ -414,7 +419,7 @@ export const AboutPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setLightboxIndex(null)}
-            className="absolute top-6 right-6 p-2.5 rounded-xl bg-white/10 text-white hover:bg-white/25 transition-colors"
+            className="absolute top-6 right-6 p-2.5 rounded-lg bg-white/10 text-white hover:bg-white/25 transition-colors"
             aria-label="Close image"
           >
             <X className="w-6 h-6" />
@@ -423,7 +428,7 @@ export const AboutPage: React.FC = () => {
           <button
             type="button"
             onClick={handlePrev}
-            className="absolute left-4 sm:left-8 p-3 rounded-xl bg-white/10 text-white hover:bg-white/25 transition-colors"
+            className="absolute left-4 sm:left-8 p-3 rounded-lg bg-white/10 text-white hover:bg-white/25 transition-colors"
             aria-label="Previous image"
           >
             <ChevronLeft className="w-6 h-6" />
@@ -437,9 +442,9 @@ export const AboutPage: React.FC = () => {
               src={filteredGallery[lightboxIndex].imageUrl}
               fallback={RESTAURANT_IMAGES.heroLakeside}
               alt={filteredGallery[lightboxIndex].caption}
-              className="max-h-[75vh] w-auto rounded-2xl object-contain"
+              className="max-h-[75vh] w-auto rounded-xl object-contain"
             />
-            <p className="text-white text-sm mt-4 text-center font-medium bg-black/60 px-4 py-2 rounded-xl backdrop-blur-sm">
+            <p className="text-white text-sm mt-4 text-center font-medium bg-black/60 px-4 py-2 rounded-lg backdrop-blur-sm">
               {filteredGallery[lightboxIndex].caption}
             </p>
           </div>
@@ -447,7 +452,7 @@ export const AboutPage: React.FC = () => {
           <button
             type="button"
             onClick={handleNext}
-            className="absolute right-4 sm:right-8 p-3 rounded-xl bg-white/10 text-white hover:bg-white/25 transition-colors"
+            className="absolute right-4 sm:right-8 p-3 rounded-lg bg-white/10 text-white hover:bg-white/25 transition-colors"
             aria-label="Next image"
           >
             <ChevronRight className="w-6 h-6" />
@@ -458,7 +463,7 @@ export const AboutPage: React.FC = () => {
       {/* CTA */}
       {(!ctaSection || ctaSection.visible !== false) && (
         <section className="max-w-5xl mx-auto px-4 text-center">
-          <div className="bg-white dark:bg-zinc-900 p-8 sm:p-10 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-4">
+          <div className="bg-white dark:bg-zinc-900 p-8 sm:p-10 rounded-xl border border-zinc-200 dark:border-zinc-800 space-y-4">
             <h3 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-white">
               {ctaSection?.title || 'Come Share a Cup with Us in Lakeside'}
             </h3>
@@ -473,7 +478,7 @@ export const AboutPage: React.FC = () => {
                     ? ctaSection.buttonLink
                     : '/menu'
                 }
-                className="px-6 py-3 rounded-xl bg-red-600 text-white font-bold text-xs hover:bg-red-700 transition-colors inline-block"
+                className="min-h-[44px] px-6 py-2.5 rounded-lg bg-red-600 text-white font-semibold text-sm hover:bg-red-700 transition-colors inline-flex items-center justify-center"
               >
                 {ctaSection?.buttonText &&
                 !/reserv|book\s*table/i.test(ctaSection.buttonText)

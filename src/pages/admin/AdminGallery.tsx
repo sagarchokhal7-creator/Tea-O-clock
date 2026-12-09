@@ -31,9 +31,6 @@ export const AdminGallery: React.FC = () => {
         setLoading(false);
       },
       (error) => {
-        if (import.meta.env.DEV) {
-          console.error('Failed to load gallery:', error);
-        }
         setLoading(false);
         showToast({
           type: 'error',
