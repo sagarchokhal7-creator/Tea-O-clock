@@ -1,13 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
-import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
 import { FaqItem } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Plus, Trash2, Edit2, HelpCircle, X } from 'lucide-react';
 
 export const AdminFaqs: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,6 +36,9 @@ export const AdminFaqs: React.FC = () => {
       },
       (error) => {
         setLoading(false);
+        if (import.meta.env.DEV) {
+          console.error('[AdminFaqs] Failed to load FAQs:', error);
+        }
         showToast({
           type: 'error',
           title: 'Failed to load FAQs',
@@ -41,6 +51,7 @@ export const AdminFaqs: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || authLoading) return;
     setFormError('');
 
     const question = (editingFaq?.question?.trim() || '').slice(0, 300);
@@ -55,18 +66,22 @@ export const AdminFaqs: React.FC = () => {
       return;
     }
 
+    const parsedOrder = Number(editingFaq?.sortOrder ?? faqs.length + 1);
+    const sortOrder = Math.min(10000, Math.max(0, Math.round(Number.isFinite(parsedOrder) ? parsedOrder : faqs.length + 1)));
+
     const id = editingFaq?.id || `faq-${Date.now()}`;
     const payload: FaqItem = stripUndefined({
       id,
       question,
       answer,
-      sortOrder: Number(editingFaq?.sortOrder ?? faqs.length + 1),
+      sortOrder,
       active: editingFaq?.active !== false,
       createdAt: editingFaq?.createdAt || new Date().toISOString(),
     });
 
     try {
       setSaving(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'faqs', id), payload);
       showToast({
         type: 'success',
@@ -83,9 +98,10 @@ export const AdminFaqs: React.FC = () => {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting || authLoading) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'faqs', deleteTarget.id));
       showToast({ type: 'info', title: 'FAQ deleted' });
       setDeleteTarget(null);
@@ -113,6 +129,8 @@ export const AdminFaqs: React.FC = () => {
         </div>
 
         <button
+          type="button"
+          disabled={authLoading || !isAdmin}
           onClick={() => {
             setFormError('');
             setEditingFaq({
@@ -122,7 +140,7 @@ export const AdminFaqs: React.FC = () => {
               active: true,
             });
           }}
-          className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+          className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 shadow disabled:opacity-50"
         >
           <Plus className="w-4 h-4" />
           <span>Add FAQ</span>
@@ -169,18 +187,22 @@ export const AdminFaqs: React.FC = () => {
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
+                  type="button"
+                  disabled={authLoading || !isAdmin}
                   onClick={() => {
                     setFormError('');
                     setEditingFaq(faq);
                   }}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                   title="Edit FAQ"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
                 </button>
                 <button
+                  type="button"
+                  disabled={authLoading || !isAdmin}
                   onClick={() => setDeleteTarget(faq)}
-                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                  className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                   title="Delete FAQ"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -219,6 +241,7 @@ export const AdminFaqs: React.FC = () => {
                 <label className="font-bold block mb-1">Question:</label>
                 <input
                   type="text"
+                  maxLength={300}
                   value={editingFaq.question || ''}
                   onChange={(e) => setEditingFaq({ ...editingFaq, question: e.target.value })}
                   placeholder="e.g. Where do you source your teas from?"
@@ -231,6 +254,7 @@ export const AdminFaqs: React.FC = () => {
                 <label className="font-bold block mb-1">Answer:</label>
                 <textarea
                   rows={4}
+                  maxLength={1500}
                   value={editingFaq.answer || ''}
                   onChange={(e) => setEditingFaq({ ...editingFaq, answer: e.target.value })}
                   placeholder="Provide a clear, helpful answer..."
@@ -245,6 +269,7 @@ export const AdminFaqs: React.FC = () => {
                   <input
                     type="number"
                     min={0}
+                    max={10000}
                     value={editingFaq.sortOrder ?? 1}
                     onChange={(e) =>
                       setEditingFaq({ ...editingFaq, sortOrder: Number(e.target.value) })
@@ -274,7 +299,7 @@ export const AdminFaqs: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || authLoading || !isAdmin}
                   className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : 'Save FAQ'}

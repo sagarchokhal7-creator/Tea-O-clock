@@ -18,14 +18,19 @@ export const OffersPage: React.FC = () => {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const handleCopy = (coupon: Coupon) => {
-    navigator.clipboard.writeText(coupon.code).catch(() => {});
+    navigator.clipboard?.writeText(coupon.code).catch(() => {});
     setCopiedCode(coupon.code);
-    applyCoupon(coupon);
-    showToast({
-      type: 'success',
-      title: 'Promo Code Copied',
-      message: `Coupon "${coupon.code}" activated for your tray.`,
-    });
+    const applied = applyCoupon(coupon);
+    if (!applied) {
+      showToast({
+        type: 'info',
+        title: `Code ${coupon.code} Copied`,
+        message:
+          coupon.minOrder > 0
+            ? `Add items worth at least ${formatNPR(coupon.minOrder)} to apply at checkout.`
+            : 'Paste this code in your order tray at checkout.',
+      });
+    }
     setTimeout(() => setCopiedCode(null), 2500);
   };
 

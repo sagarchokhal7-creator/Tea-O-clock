@@ -1,7 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
-import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
 import { Coupon } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { formatNPR } from '../../lib/nepalTime';
@@ -10,9 +16,11 @@ import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Plus, Trash2, Edit2, Tag, X, Eye, EyeOff } from 'lucide-react';
 
 export const AdminCoupons: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const { settings, updateSettings } = useSiteSettings();
   const [togglingBar, setTogglingBar] = useState(false);
+  const [togglingCouponId, setTogglingCouponId] = useState<string | null>(null);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingCoupon, setEditingCoupon] = useState<Partial<Coupon> | null>(null);
@@ -45,17 +53,33 @@ export const AdminCoupons: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authLoading || !isAdmin || saving) return;
     setFormError('');
 
     const code = (editingCoupon?.code?.trim().toUpperCase() || '').slice(0, 30);
+    const discountType = editingCoupon?.discountType === 'flat' ? 'flat' : 'percentage';
     const discountValue = Number(editingCoupon?.discountValue ?? 0);
+    const minOrder = Number(editingCoupon?.minOrder ?? 0);
+    const maxDiscount = editingCoupon?.maxDiscount ? Number(editingCoupon.maxDiscount) : undefined;
 
     if (!code) {
       setFormError('Coupon code is required.');
       return;
     }
-    if (!Number.isFinite(discountValue) || discountValue <= 0) {
-      setFormError('Discount value must be greater than 0.');
+    if (!Number.isFinite(discountValue) || discountValue <= 0 || discountValue > 100000) {
+      setFormError('Discount value must be between 1 and 100,000.');
+      return;
+    }
+    if (discountType === 'percentage' && discountValue > 100) {
+      setFormError('Percentage discount cannot exceed 100%.');
+      return;
+    }
+    if (!Number.isFinite(minOrder) || minOrder < 0 || minOrder > 100000) {
+      setFormError('Minimum order must be between 0 and 100,000.');
+      return;
+    }
+    if (maxDiscount !== undefined && (!Number.isFinite(maxDiscount) || maxDiscount < 0 || maxDiscount > 100000)) {
+      setFormError('Max discount cap must be between 0 and 100,000.');
       return;
     }
 
@@ -66,12 +90,10 @@ export const AdminCoupons: React.FC = () => {
     const updatedCoupon: Coupon = stripUndefined({
       id,
       code,
-      discountType: editingCoupon?.discountType || 'percentage',
+      discountType,
       discountValue,
-      minOrder: Number(editingCoupon?.minOrder || 0),
-      ...(editingCoupon?.maxDiscount && Number(editingCoupon.maxDiscount) > 0
-        ? { maxDiscount: Number(editingCoupon.maxDiscount) }
-        : {}),
+      minOrder,
+      ...(maxDiscount && maxDiscount > 0 ? { maxDiscount } : {}),
       description: (editingCoupon?.description?.trim() || `${code} Promotional Discount`).slice(0, 300),
       expiryDate: (editingCoupon?.expiryDate || '2027-12-31').slice(0, 30),
       active: editingCoupon?.active !== false,
@@ -79,6 +101,7 @@ export const AdminCoupons: React.FC = () => {
 
     try {
       setSaving(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'coupons', id), updatedCoupon);
       showToast({
         type: 'success',
@@ -94,10 +117,32 @@ export const AdminCoupons: React.FC = () => {
     }
   };
 
+  const handleToggleCouponActive = async (coupon: Coupon) => {
+    if (authLoading || !isAdmin || togglingCouponId === coupon.id) return;
+    try {
+      setTogglingCouponId(coupon.id);
+      await ensureVerifiedAdminSession();
+      await updateDoc(doc(db, 'coupons', coupon.id), { active: !coupon.active });
+      showToast({
+        type: 'info',
+        title: coupon.active ? 'Coupon Disabled' : 'Coupon Activated',
+      });
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Toggle Failed',
+        message: getReadableFirestoreError(error),
+      });
+    } finally {
+      setTogglingCouponId(null);
+    }
+  };
+
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || authLoading || !isAdmin || deleting) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'coupons', deleteTarget.id));
       showToast({ type: 'info', title: 'Coupon deleted' });
       setDeleteTarget(null);
@@ -210,15 +255,19 @@ export const AdminCoupons: React.FC = () => {
                 <span className="font-mono font-bold text-base text-zinc-950 dark:text-red-400 tracking-wider">
                   {c.code}
                 </span>
-                <span
-                  className={`px-2 py-0.5 rounded-full font-bold text-[10px] uppercase ${
+                <button
+                  type="button"
+                  disabled={authLoading || !isAdmin || togglingCouponId === c.id}
+                  onClick={() => handleToggleCouponActive(c)}
+                  className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase transition-colors disabled:opacity-50 ${
                     c.active
                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                       : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800'
                   }`}
+                  title="Click to toggle coupon active state"
                 >
                   {c.active ? 'Active' : 'Disabled'}
-                </span>
+                </button>
               </div>
 
               <p className="font-medium text-zinc-800 dark:text-zinc-200">{c.description}</p>
@@ -322,6 +371,7 @@ export const AdminCoupons: React.FC = () => {
                   <input
                     type="number"
                     min={1}
+                    max={editingCoupon.discountType === 'percentage' ? 100 : 100000}
                     value={editingCoupon.discountValue ?? ''}
                     onChange={(e) =>
                       setEditingCoupon({
@@ -414,7 +464,7 @@ export const AdminCoupons: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || authLoading || !isAdmin}
                   className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : 'Save Coupon'}

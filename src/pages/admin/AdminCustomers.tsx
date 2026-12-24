@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { collection, deleteDoc, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
-import { db, getReadableFirestoreError } from '../../lib/firebase';
+import {
+  ADMIN_EMAIL,
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
 import { UserProfile, Order } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -15,7 +21,7 @@ import {
 import { Users, Search, Edit2, Trash2, ShoppingBag, X } from 'lucide-react';
 
 export const AdminCustomers: React.FC = () => {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const { settings } = useSiteSettings();
   const [customers, setCustomers] = useState<UserProfile[]>([]);
@@ -28,6 +34,7 @@ export const AdminCustomers: React.FC = () => {
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editRole, setEditRole] = useState<'customer' | 'staff' | 'admin'>('customer');
+  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Order history modal
@@ -52,6 +59,9 @@ export const AdminCustomers: React.FC = () => {
       },
       (error) => {
         setLoading(false);
+        if (import.meta.env.DEV) {
+          console.error('[AdminCustomers] Failed to load customers:', error);
+        }
         showToast({
           type: 'error',
           title: 'Failed to load customers',
@@ -69,7 +79,11 @@ export const AdminCustomers: React.FC = () => {
             .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
         );
       },
-      () => {}
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.error('[AdminCustomers] Failed to load orders:', error);
+        }
+      }
     );
 
     return () => {
@@ -79,23 +93,38 @@ export const AdminCustomers: React.FC = () => {
   }, [showToast]);
 
   const handleOpenEdit = (c: UserProfile) => {
+    setFormError('');
     setEditingCustomer(c);
     setEditName(c.name || '');
     setEditPhone(c.phone || '');
-    setEditRole(c.role || 'customer');
+    setEditRole(
+      c.email?.toLowerCase() === ADMIN_EMAIL ? 'admin' : c.role || 'customer'
+    );
   };
 
   const handleSaveCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingCustomer) return;
+    if (!editingCustomer || saving || authLoading) return;
+    setFormError('');
+
+    const isPrimaryAdmin = editingCustomer.email?.toLowerCase() === ADMIN_EMAIL;
+    const nextRole = isPrimaryAdmin ? 'admin' : editRole;
+    if (isPrimaryAdmin && editRole !== 'admin') {
+      setFormError(`The primary admin (${ADMIN_EMAIL}) must remain an admin.`);
+      return;
+    }
 
     try {
       setSaving(true);
-      await updateDoc(doc(db, 'users', editingCustomer.uid), {
-        name: editName.trim().slice(0, 100),
-        phone: editPhone.trim().slice(0, 30),
-        role: editRole,
-      });
+      await ensureVerifiedAdminSession();
+      await updateDoc(
+        doc(db, 'users', editingCustomer.uid),
+        stripUndefined({
+          name: editName.trim().slice(0, 100),
+          phone: editPhone.trim().slice(0, 30),
+          role: nextRole,
+        })
+      );
       showToast({
         type: 'success',
         title: 'Customer Updated',
@@ -103,10 +132,12 @@ export const AdminCustomers: React.FC = () => {
       });
       setEditingCustomer(null);
     } catch (error) {
+      const msg = getReadableFirestoreError(error);
+      setFormError(msg);
       showToast({
         type: 'error',
         title: 'Update Failed',
-        message: getReadableFirestoreError(error),
+        message: msg,
       });
     } finally {
       setSaving(false);
@@ -114,9 +145,19 @@ export const AdminCustomers: React.FC = () => {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting || authLoading) return;
+    if (deleteTarget.email?.toLowerCase() === ADMIN_EMAIL) {
+      showToast({
+        type: 'error',
+        title: 'Action Blocked',
+        message: 'Cannot delete the primary restaurant administrator account.',
+      });
+      setDeleteTarget(null);
+      return;
+    }
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'users', deleteTarget.uid));
       showToast({
         type: 'info',
@@ -250,16 +291,20 @@ export const AdminCustomers: React.FC = () => {
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <button
+                            type="button"
+                            disabled={authLoading || !isAdmin}
                             onClick={() => handleOpenEdit(c)}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                             title="Edit customer details & role"
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
-                          {!isSelf && (
+                          {!isSelf && c.email?.toLowerCase() !== ADMIN_EMAIL && (
                             <button
+                              type="button"
+                              disabled={authLoading || !isAdmin}
                               onClick={() => setDeleteTarget(c)}
-                              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                              className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50"
                               title="Delete customer profile"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -281,8 +326,10 @@ export const AdminCustomers: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn overflow-y-auto">
           <div className="bg-white dark:bg-zinc-900 max-w-md w-full max-h-[90vh] overflow-y-auto my-auto rounded-3xl p-5 sm:p-6 border border-zinc-200 dark:border-zinc-800 shadow-2xl relative space-y-4">
             <button
+              type="button"
+              disabled={saving}
               onClick={() => setEditingCustomer(null)}
-              className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-zinc-600"
+              className="absolute top-4 right-4 p-1.5 text-zinc-400 hover:text-zinc-600 disabled:opacity-50"
             >
               <X className="w-5 h-5" />
             </button>
@@ -291,6 +338,12 @@ export const AdminCustomers: React.FC = () => {
               Edit User Profile
             </h3>
             <p className="text-xs text-zinc-500">{editingCustomer.email}</p>
+
+            {formError && (
+              <div className="p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-500/30 text-red-700 dark:text-red-300 text-xs">
+                {formError}
+              </div>
+            )}
 
             <form onSubmit={handleSaveCustomer} className="space-y-4 text-xs">
               <div>
@@ -320,28 +373,35 @@ export const AdminCustomers: React.FC = () => {
                 <label className="font-bold block mb-1">Account Role:</label>
                 <select
                   value={editRole}
+                  disabled={editingCustomer.email?.toLowerCase() === ADMIN_EMAIL}
                   onChange={(e) =>
                     setEditRole(e.target.value as 'customer' | 'staff' | 'admin')
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 font-semibold"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 font-semibold disabled:opacity-60"
                 >
                   <option value="customer">Customer</option>
                   <option value="staff">Staff</option>
                   <option value="admin">Admin</option>
                 </select>
+                {editingCustomer.email?.toLowerCase() === ADMIN_EMAIL && (
+                  <p className="text-[11px] text-zinc-400 mt-1">
+                    Primary restaurant administrator role cannot be changed.
+                  </p>
+                )}
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => setEditingCustomer(null)}
-                  className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 font-semibold"
+                  className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 font-semibold disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || authLoading || !isAdmin}
                   className="px-6 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : 'Save Changes'}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { collection, doc, limit, onSnapshot, query, updateDoc, where } from 'firebase/firestore';
 import { db, getReadableFirestoreError } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
@@ -47,8 +47,12 @@ export const OrdersPage: React.FC = () => {
   const [cancelReason, setCancelReason] = useState<string>('Changed my mind');
   const [cancelError, setCancelError] = useState<string>('');
   const [cancelling, setCancelling] = useState<boolean>(false);
+  const hasAutoExpandedRef = useRef<boolean>(false);
 
   useEffect(() => {
+    hasAutoExpandedRef.current = false;
+    setExpandedOrderId(null);
+
     if (!user) {
       setOrders([]);
       setLoading(false);
@@ -67,6 +71,13 @@ export const OrdersPage: React.FC = () => {
               new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
           );
         setOrders(list);
+        if (!hasAutoExpandedRef.current && list.length > 0) {
+          const activeOrder = list.find((o) =>
+            ['Pending', 'Confirmed', 'Preparing', 'Ready'].includes(o.status)
+          );
+          setExpandedOrderId((activeOrder || list[0]).id);
+          hasAutoExpandedRef.current = true;
+        }
         setLoading(false);
       },
       (error) => {
@@ -187,15 +198,15 @@ export const OrdersPage: React.FC = () => {
         <div className="w-16 h-16 rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
           <LogIn className="w-8 h-8" />
         </div>
-        <h2 className="font-serif text-2xl font-bold text-zinc-950 dark:text-zinc-100">
+        <h1 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-100">
           Sign In to View Orders
-        </h2>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        </h1>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
           Sign in to check the real-time status of your food preparation and view past tea house orders.
         </p>
         <Link
           to="/login?redirect=/orders"
-          className="inline-block px-6 py-3 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs transition-colors"
+          className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-sm transition-colors"
         >
           Sign In Now
         </Link>
@@ -227,14 +238,14 @@ export const OrdersPage: React.FC = () => {
           <h1 className="font-serif text-3xl font-bold text-zinc-950 dark:text-zinc-100">
             My Order History & Live Tracking
           </h1>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
-            Follow the journey from tea steeping and momo steaming to your table.
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+            Follow the journey from tea steeping and momo steaming to your doorstep.
           </p>
         </div>
 
         <Link
           to="/profile"
-          className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-200 whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-5 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200 whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
         >
           <Heart className="w-3.5 h-3.5 text-red-600" />
           <span>Profile &amp; Favourites</span>
@@ -250,15 +261,15 @@ export const OrdersPage: React.FC = () => {
       ) : orders.length === 0 ? (
         <div className="p-10 text-center bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-4">
           <ShoppingBag className="w-12 h-12 text-zinc-400 mx-auto" />
-          <h3 className="font-serif text-xl font-bold text-zinc-800 dark:text-zinc-200">
+          <h2 className="font-serif text-xl font-bold text-zinc-800 dark:text-zinc-200">
             No past orders found
-          </h3>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400 max-w-sm mx-auto">
-            You haven't placed an order with us yet. Head over to our menu and treat yourself!
+          </h2>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-sm mx-auto">
+            You haven&apos;t placed an order with us yet. Head over to our menu and treat yourself!
           </p>
           <Link
             to="/menu"
-            className="inline-block px-6 py-3 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs transition-colors"
+            className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-sm transition-colors"
           >
             Explore Menu
           </Link>
@@ -517,7 +528,7 @@ export const OrdersPage: React.FC = () => {
                 disabled={cancelling}
                 onClick={() => setCancelTarget(null)}
                 aria-label="Close cancel modal"
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 disabled:opacity-50"
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 disabled:opacity-50"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -604,7 +615,7 @@ export const OrdersPage: React.FC = () => {
             <p style={{ margin: '2px 0', fontSize: '11px' }}>{settings.address}</p>
             <p style={{ margin: '2px 0', fontSize: '11px' }}>Tel: +977 {settings.phone}</p>
             <p style={{ margin: '4px 0', borderBottom: '1px dashed #000', paddingBottom: '6px' }}>
-              {settings.receiptHeaderTitle || 'Tax Invoice / Cash Receipt'}
+              {settings.receiptHeaderTitle || 'Order Receipt'}
             </p>
           </div>
 
@@ -660,14 +671,18 @@ export const OrdersPage: React.FC = () => {
                 <span>{formatNPR(printReceiptOrder.deliveryFee)}</span>
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', margin: '2px 0' }}>
-              <span>VAT ({settings.taxPercentage}%):</span>
-              <span>{formatNPR(printReceiptOrder.tax)}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', margin: '2px 0' }}>
-              <span>Service Charge ({settings.serviceChargePercentage}%):</span>
-              <span>{formatNPR(printReceiptOrder.serviceCharge)}</span>
-            </div>
+            {printReceiptOrder.tax > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', margin: '2px 0' }}>
+                <span>VAT:</span>
+                <span>{formatNPR(printReceiptOrder.tax)}</span>
+              </div>
+            )}
+            {printReceiptOrder.serviceCharge > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', margin: '2px 0' }}>
+                <span>Service Charge:</span>
+                <span>{formatNPR(printReceiptOrder.serviceCharge)}</span>
+              </div>
+            )}
             <div
               style={{
                 display: 'flex',

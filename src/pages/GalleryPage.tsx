@@ -23,7 +23,10 @@ export const GalleryPage: React.FC = () => {
         setGallery(source.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
         setLoading(false);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[GalleryPage] Failed to load gallery:', error);
+        }
         setGallery([]);
         setLoading(false);
       }
@@ -78,7 +81,7 @@ export const GalleryPage: React.FC = () => {
       )}
 
       {/* Category Buttons */}
-      <div className="flex items-center justify-center gap-2 overflow-x-auto pb-2">
+      <div className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-2 no-scrollbar">
         {categories.map((cat) => (
           <button
             key={cat.id}

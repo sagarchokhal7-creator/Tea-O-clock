@@ -11,19 +11,25 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { Category, MenuItem, MenuItemType, MenuItemVariant } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { formatNPR } from '../../lib/nepalTime';
 import { ImageInput } from '../../components/admin/ImageInput';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { SmartImage } from '../../components/common/SmartImage';
-import { normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
+import { isWebpageShareLink, normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
 import {
   MENU_ITEM_TYPE_OPTIONS,
   getMenuItemBadge,
   resolveMenuItemType,
 } from '../../lib/menuItemType';
-import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
 import { sanitizeImageUrl } from '../../lib/urlSafety';
 import {
   Plus,
@@ -39,6 +45,7 @@ import {
 } from 'lucide-react';
 
 export const AdminMenu: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
 
   const [categories, setCategories] = useState<Category[]>([]);
@@ -51,9 +58,11 @@ export const AdminMenu: React.FC = () => {
   const [isNewItem, setIsNewItem] = useState(false);
   const [variantsList, setVariantsList] = useState<MenuItemVariant[]>([]);
   const [newVariantName, setNewVariantName] = useState('');
-  const [newVariantPrice, setNewVariantPrice] = useState<number>(0);
+  const [newVariantPrice, setNewVariantPrice] = useState<string>('');
   const [itemFormError, setItemFormError] = useState('');
   const [savingItem, setSavingItem] = useState(false);
+  const [updatingItemId, setUpdatingItemId] = useState<string | null>(null);
+  const [reordering, setReordering] = useState(false);
 
   // Edit / Add Category State
   const [editingCategory, setEditingCategory] = useState<Partial<Category> | null>(null);
@@ -126,6 +135,7 @@ export const AdminMenu: React.FC = () => {
 
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authLoading || !isAdmin || savingItem) return;
     setItemFormError('');
 
     if (!editingItem?.name?.trim()) {
@@ -136,16 +146,17 @@ export const AdminMenu: React.FC = () => {
       setItemFormError('Please select a category.');
       return;
     }
-    if (editingItem.price === undefined || Number.isNaN(Number(editingItem.price)) || Number(editingItem.price) < 0) {
-      setItemFormError('Please enter a valid price (0 or greater).');
+    const numericPrice = Number(editingItem.price);
+    if (!Number.isFinite(numericPrice) || numericPrice < 0 || numericPrice > 100000) {
+      setItemFormError('Please enter a valid price between 0 and 100,000.');
       return;
     }
 
     const rawImageInput = editingItem.imageUrl?.trim() || '';
-    const normalizedImg = normalizeImageUrl(rawImageInput) || '';
-    const safeImageUrl = rawImageInput ? sanitizeImageUrl(normalizedImg) : '';
-    if (rawImageInput && !safeImageUrl) {
-      setItemFormError('Please enter a valid public https:// image URL.');
+    const normalizedImg = rawImageInput ? normalizeImageUrl(rawImageInput) : '';
+    const safeImageUrl = normalizedImg ? sanitizeImageUrl(normalizedImg) : '';
+    if (rawImageInput && (!safeImageUrl || isWebpageShareLink(normalizedImg))) {
+      setItemFormError('Please enter a valid direct https:// image URL.');
       return;
     }
 
@@ -161,13 +172,19 @@ export const AdminMenu: React.FC = () => {
       editingItem.itemType || (editingItem.isVeg ? 'veg' : 'non-veg');
     const cleanCustomTag =
       resolvedType === 'other' ? (editingItem.customTag?.trim() || '').slice(0, 40) : '';
+    const prepTime = Number.isFinite(Number(editingItem.preparationTime))
+      ? Math.max(0, Math.min(300, Math.round(Number(editingItem.preparationTime))))
+      : 15;
+    const sortOrd = Number.isFinite(Number(editingItem.sortOrder))
+      ? Math.max(0, Math.min(10000, Math.round(Number(editingItem.sortOrder))))
+      : Math.min(10000, menuItems.length + 1);
 
     const newItem: MenuItem = stripUndefined({
       id: itemId,
       name: editingItem.name.trim().slice(0, 150),
       description: (editingItem.description?.trim() || '').slice(0, 1000),
-      categoryId: editingItem.categoryId,
-      price: Number(editingItem.price),
+      categoryId: editingItem.categoryId.slice(0, 100),
+      price: numericPrice,
       imageUrl: safeImageUrl,
       isVeg: resolvedType === 'veg' || resolvedType === 'vegan',
       itemType: resolvedType,
@@ -176,13 +193,14 @@ export const AdminMenu: React.FC = () => {
       isBestseller: Boolean(editingItem.isBestseller),
       isAvailable: editingItem.isAvailable !== false,
       isFeatured: Boolean(editingItem.isFeatured),
-      preparationTime: editingItem.preparationTime !== undefined ? Number(editingItem.preparationTime) : 15,
-      sortOrder: editingItem.sortOrder ?? menuItems.length + 1,
-      ...(variantsList.length > 0 ? { variants: variantsList } : {}),
+      preparationTime: prepTime,
+      sortOrder: sortOrd,
+      ...(variantsList.length > 0 ? { variants: variantsList.slice(0, 20) } : {}),
     });
 
     try {
       setSavingItem(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'menuItems', itemId), newItem);
       showToast({
         type: 'success',
@@ -200,7 +218,10 @@ export const AdminMenu: React.FC = () => {
   };
 
   const handleToggleAvailable = async (item: MenuItem) => {
+    if (authLoading || !isAdmin || updatingItemId === item.id) return;
     try {
+      setUpdatingItemId(item.id);
+      await ensureVerifiedAdminSession();
       await updateDoc(doc(db, 'menuItems', item.id), { isAvailable: !item.isAvailable });
       showToast({
         type: 'info',
@@ -212,11 +233,16 @@ export const AdminMenu: React.FC = () => {
         title: 'Update Failed',
         message: getReadableFirestoreError(err),
       });
+    } finally {
+      setUpdatingItemId(null);
     }
   };
 
   const handleToggleFeatured = async (item: MenuItem) => {
+    if (authLoading || !isAdmin || updatingItemId === item.id) return;
     try {
+      setUpdatingItemId(item.id);
+      await ensureVerifiedAdminSession();
       await updateDoc(doc(db, 'menuItems', item.id), { isFeatured: !item.isFeatured });
       showToast({
         type: 'info',
@@ -228,11 +254,14 @@ export const AdminMenu: React.FC = () => {
         title: 'Update Failed',
         message: getReadableFirestoreError(err),
       });
+    } finally {
+      setUpdatingItemId(null);
     }
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authLoading || !isAdmin || savingCat) return;
     setCatFormError('');
 
     if (!editingCategory?.name?.trim()) {
@@ -248,18 +277,23 @@ export const AdminMenu: React.FC = () => {
         .slice(0, 100) || `cat-${Date.now()}`;
 
     const catId = editingCategory.id || cleanSlug;
+    const sortOrd = Number.isFinite(Number(editingCategory.sortOrder))
+      ? Math.max(0, Math.min(10000, Math.round(Number(editingCategory.sortOrder))))
+      : Math.min(10000, categories.length + 1);
 
     const newCat: Category = stripUndefined({
       id: catId,
       name: editingCategory.name.trim().slice(0, 100),
       slug: cleanSlug,
       description: (editingCategory.description?.trim() || '').slice(0, 300),
+      ...(editingCategory.icon ? { icon: editingCategory.icon.slice(0, 50) } : {}),
       active: editingCategory.active !== false,
-      sortOrder: editingCategory.sortOrder ?? categories.length + 1,
+      sortOrder: sortOrd,
     });
 
     try {
       setSavingCat(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'categories', catId), newCat);
       showToast({
         type: 'success',
@@ -276,9 +310,10 @@ export const AdminMenu: React.FC = () => {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || authLoading || !isAdmin || deleting) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       if (deleteTarget.type === 'item') {
         await deleteDoc(doc(db, 'menuItems', deleteTarget.id));
         showToast({ type: 'info', title: 'Item removed from menu' });
@@ -302,7 +337,7 @@ export const AdminMenu: React.FC = () => {
 
   // Drag and drop reorder for menu items
   const handleItemDrop = async (targetItemId: string) => {
-    if (!draggedItemId || draggedItemId === targetItemId) {
+    if (reordering || authLoading || !isAdmin || !draggedItemId || draggedItemId === targetItemId) {
       setDraggedItemId(null);
       return;
     }
@@ -321,9 +356,11 @@ export const AdminMenu: React.FC = () => {
     setDraggedItemId(null);
 
     try {
+      setReordering(true);
+      await ensureVerifiedAdminSession();
       const batch = writeBatch(db);
       reordered.forEach((it, index) => {
-        batch.update(doc(db, 'menuItems', it.id), { sortOrder: index + 1 });
+        batch.update(doc(db, 'menuItems', it.id), { sortOrder: Math.min(10000, index + 1) });
       });
       await batch.commit();
       showToast({ type: 'success', title: 'Menu order saved' });
@@ -333,12 +370,14 @@ export const AdminMenu: React.FC = () => {
         title: 'Reorder Failed',
         message: getReadableFirestoreError(err),
       });
+    } finally {
+      setReordering(false);
     }
   };
 
   // Drag and drop reorder for categories
   const handleCategoryDrop = async (targetCatId: string) => {
-    if (!draggedCatId || draggedCatId === targetCatId) {
+    if (reordering || authLoading || !isAdmin || !draggedCatId || draggedCatId === targetCatId) {
       setDraggedCatId(null);
       return;
     }
@@ -357,9 +396,11 @@ export const AdminMenu: React.FC = () => {
     setDraggedCatId(null);
 
     try {
+      setReordering(true);
+      await ensureVerifiedAdminSession();
       const batch = writeBatch(db);
       reordered.forEach((cat, index) => {
-        batch.update(doc(db, 'categories', cat.id), { sortOrder: index + 1 });
+        batch.update(doc(db, 'categories', cat.id), { sortOrder: Math.min(10000, index + 1) });
       });
       await batch.commit();
       showToast({ type: 'success', title: 'Category order saved' });
@@ -369,6 +410,8 @@ export const AdminMenu: React.FC = () => {
         title: 'Category Reorder Failed',
         message: getReadableFirestoreError(err),
       });
+    } finally {
+      setReordering(false);
     }
   };
 
@@ -494,7 +537,7 @@ export const AdminMenu: React.FC = () => {
               No menu items found
             </p>
             <p className="text-xs max-w-sm mx-auto">
-              Click "Add Dish" above to add your first item to Tea O'Clock's menu.
+              Click &quot;New Item&quot; above to add your first item to Tea O&apos;Clock&apos;s menu.
             </p>
           </div>
         ) : (
@@ -594,8 +637,9 @@ export const AdminMenu: React.FC = () => {
                     <td className="py-3 px-4">
                       <button
                         type="button"
+                        disabled={authLoading || !isAdmin || updatingItemId === item.id}
                         onClick={() => handleToggleFeatured(item)}
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase inline-flex items-center gap-1 transition-colors ${
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase inline-flex items-center gap-1 transition-colors disabled:opacity-50 ${
                           item.isFeatured
                             ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
                             : 'bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400'
@@ -608,8 +652,9 @@ export const AdminMenu: React.FC = () => {
                     <td className="py-3 px-4">
                       <button
                         type="button"
+                        disabled={authLoading || !isAdmin || updatingItemId === item.id}
                         onClick={() => handleToggleAvailable(item)}
-                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase transition-colors ${
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase transition-colors disabled:opacity-50 ${
                           item.isAvailable
                             ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                             : 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
@@ -667,7 +712,8 @@ export const AdminMenu: React.FC = () => {
                 type="button"
                 disabled={savingItem}
                 onClick={() => setEditingItem(null)}
-                className="p-1.5 text-zinc-400 hover:text-zinc-600"
+                aria-label="Close item editor"
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -895,21 +941,33 @@ export const AdminMenu: React.FC = () => {
                   <div className="flex items-center gap-2 shrink-0">
                     <input
                       type="number"
+                      min={0}
+                      max={100000}
                       placeholder="Price (Rs.)"
-                      value={newVariantPrice || ''}
-                      onChange={(e) => setNewVariantPrice(Number(e.target.value))}
+                      value={newVariantPrice}
+                      onChange={(e) => setNewVariantPrice(e.target.value)}
                       className="flex-1 sm:w-24 min-w-0 px-3 py-2 sm:py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs"
                     />
                     <button
                       type="button"
                       onClick={() => {
-                        if (!newVariantName.trim() || !newVariantPrice) return;
+                        const vName = newVariantName.trim();
+                        const vPrice = Number(newVariantPrice);
+                        if (!vName || newVariantPrice === '' || !Number.isFinite(vPrice) || vPrice < 0 || vPrice > 100000) {
+                          setItemFormError('Enter a variant name and valid price (0 or greater).');
+                          return;
+                        }
+                        if (variantsList.length >= 20) {
+                          setItemFormError('Maximum 20 variants per item.');
+                          return;
+                        }
+                        setItemFormError('');
                         setVariantsList([
                           ...variantsList,
-                          { name: newVariantName.trim(), price: Number(newVariantPrice) },
+                          { name: vName.slice(0, 80), price: vPrice },
                         ]);
                         setNewVariantName('');
-                        setNewVariantPrice(0);
+                        setNewVariantPrice('');
                       }}
                       className="px-4 py-2 sm:py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs shrink-0"
                     >
@@ -930,7 +988,7 @@ export const AdminMenu: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingItem}
+                  disabled={savingItem || authLoading || !isAdmin}
                   className="px-6 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold shadow disabled:opacity-50"
                 >
                   {savingItem ? 'Saving...' : 'Save'}
@@ -1033,7 +1091,7 @@ export const AdminMenu: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    disabled={savingCat}
+                    disabled={savingCat || authLoading || !isAdmin}
                     className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-50"
                   >
                     {savingCat ? 'Saving...' : 'Save'}

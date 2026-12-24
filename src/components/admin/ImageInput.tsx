@@ -1,5 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Image as ImageIcon, HelpCircle, ExternalLink, Loader2, CheckCircle2 } from 'lucide-react';
+import {
+  Image as ImageIcon,
+  HelpCircle,
+  ExternalLink,
+  Loader2,
+  CheckCircle2,
+  ClipboardPaste,
+  AlertCircle,
+} from 'lucide-react';
 import {
   RESTAURANT_IMAGES,
   extractDirectImageFromPage,
@@ -15,28 +23,39 @@ interface Props {
   onChange: (val: string) => void;
   placeholder?: string;
   required?: boolean;
+  fit?: 'cover' | 'contain';
+  showPasteButton?: boolean;
 }
 
 export const ImageInput: React.FC<Props> = ({
   label,
   value,
   onChange,
-  placeholder = 'Paste any image link (Google Drive, Imgur, Unsplash, Dropbox, CDN...)',
+  placeholder = 'Paste any image link (Google Drive, Imgur, Postimages, Dropbox, CDN...)',
   required = false,
+  fit = 'cover',
+  showPasteButton = true,
 }) => {
   const [showHelper, setShowHelper] = useState(false);
   const [previewStage, setPreviewStage] = useState<'direct' | 'proxy' | 'fallback'>('direct');
   const [resolving, setResolving] = useState(false);
   const [statusNote, setStatusNote] = useState('');
+  const [errorNote, setErrorNote] = useState('');
   const lastTriedResolveRef = useRef<string>('');
   const latestOnChangeRef = useRef(onChange);
   latestOnChangeRef.current = onChange;
 
+  const trimmedRaw = value.trim();
   const normalizedValue = normalizeImageUrl(value);
+  const isInvalidScheme = Boolean(trimmedRaw) && /^(javascript|data|vbscript|file|blob):/i.test(trimmedRaw);
+  const hasUnsafeInput =
+    Boolean(trimmedRaw) &&
+    (isInvalidScheme || !normalizedValue || !isValidImageUrl(normalizedValue));
 
   useEffect(() => {
     setPreviewStage('direct');
     setStatusNote('');
+    setErrorNote('');
 
     if (!normalizedValue) return;
 
@@ -51,9 +70,22 @@ export const ImageInput: React.FC<Props> = ({
       setResolving(true);
       extractDirectImageFromPage(normalizedValue)
         .then((extracted) => {
-          if (cancelled || !extracted || extracted === normalizedValue) return;
-          latestOnChangeRef.current(extracted);
-          setStatusNote('Direct image link extracted automatically.');
+          if (cancelled) return;
+          if (extracted && extracted !== normalizedValue) {
+            latestOnChangeRef.current(extracted);
+            setStatusNote('Direct image link extracted automatically.');
+          } else {
+            setErrorNote(
+              'Could not extract a direct image from this page link. Copy the Direct Image Link (ending in .jpg/.png/.webp) or make sure the share link is public.'
+            );
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setErrorNote(
+              'Could not load image details from this link. Paste the direct HTTPS image URL instead.'
+            );
+          }
         })
         .finally(() => {
           if (!cancelled) setResolving(false);
@@ -65,13 +97,8 @@ export const ImageInput: React.FC<Props> = ({
     }
   }, [normalizedValue]);
 
-  const trimmedRaw = value.trim();
-  const hasUnsafeInput =
-    Boolean(trimmedRaw) &&
-    (/^(javascript|data|vbscript|file|blob):/i.test(trimmedRaw) ||
-      (!normalizedValue && trimmedRaw.length > 0));
-
-  const handleInputChange = (rawVal: string) => {
+  const applyPastedOrTypedText = (rawVal: string) => {
+    setErrorNote('');
     const trimmed = rawVal.trim();
     if (!trimmed) {
       onChange('');
@@ -79,11 +106,13 @@ export const ImageInput: React.FC<Props> = ({
     }
     if (/^(javascript|data|vbscript|file|blob):/i.test(trimmed)) {
       setStatusNote('');
-      onChange('');
+      onChange(rawVal);
+      setErrorNote(
+        'Base64 or local file data cannot be saved. Upload to Postimages, ImgBB, or Google Drive and paste the link.'
+      );
       return;
     }
     const normalized = normalizeImageUrl(trimmed);
-    // Keep user's live typing fluid while immediately upgrading share links on paste
     if (normalized && normalized !== trimmed && rawVal.length > 10) {
       onChange(normalized);
       setStatusNote('Link converted to direct HTTPS image URL.');
@@ -92,13 +121,93 @@ export const ImageInput: React.FC<Props> = ({
     }
   };
 
+  const handleInputChange = (rawVal: string) => {
+    applyPastedOrTypedText(rawVal);
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const plain = e.clipboardData?.getData('text/plain')?.trim() || '';
+    const html = e.clipboardData?.getData('text/html')?.trim() || '';
+
+    if (plain) {
+      if (/^(javascript|data|vbscript|file|blob):/i.test(plain)) {
+        setStatusNote('');
+        setErrorNote(
+          'Base64 or local image data cannot be saved directly. Upload to Postimages, ImgBB, or Google Drive and paste the share URL.'
+        );
+        return;
+      }
+      const normalized = normalizeImageUrl(plain);
+      if (normalized) {
+        e.preventDefault();
+        onChange(normalized);
+        setErrorNote('');
+        setStatusNote(
+          normalized !== plain
+            ? 'Pasted link converted to direct HTTPS image URL.'
+            : 'Image link pasted.'
+        );
+        return;
+      }
+    }
+
+    if (html) {
+      const htmlMatch = html.match(/<img[^>]+src=["']([^"']+)["']/i);
+      if (htmlMatch?.[1]) {
+        const extractedUrl = normalizeImageUrl(htmlMatch[1]);
+        if (extractedUrl) {
+          e.preventDefault();
+          onChange(extractedUrl);
+          setErrorNote('');
+          setStatusNote('Extracted image link from copied image.');
+          return;
+        }
+      }
+    }
+
+    const hasImageFile = Array.from(e.clipboardData?.items || []).some((item) =>
+      item.type.startsWith('image/')
+    );
+    if (hasImageFile && !plain) {
+      e.preventDefault();
+      setStatusNote('');
+      setErrorNote(
+        'Clipboard contains a raw image file. Upload it to Postimages, ImgBB, or Google Drive (Anyone with link), then paste the link here.'
+      );
+      setShowHelper(true);
+    }
+  };
+
+  const handleClipboardButtonClick = async () => {
+    setErrorNote('');
+    try {
+      if (!navigator.clipboard?.readText) {
+        setErrorNote('Click inside the box and press Ctrl+V (or Cmd+V) to paste your image link.');
+        return;
+      }
+      const clipText = (await navigator.clipboard.readText()).trim();
+      if (!clipText) {
+        setErrorNote(
+          'No link found in clipboard. Copy an image URL (or right-click an image and Copy Image Address), then paste it here.'
+        );
+        return;
+      }
+      applyPastedOrTypedText(clipText);
+    } catch {
+      setErrorNote('Click inside the box and press Ctrl+V (or Cmd+V) to paste your image link.');
+    }
+  };
+
   const handleBlur = () => {
-    if (!value) return;
-    const normalized = normalizeImageUrl(value);
+    if (!trimmedRaw) return;
+    const normalized = normalizeImageUrl(trimmedRaw);
     if (normalized && normalized !== value) {
       onChange(normalized);
-    } else if (!isValidImageUrl(value)) {
-      onChange('');
+    } else if (!normalized || !isValidImageUrl(normalized)) {
+      setStatusNote('');
+      setErrorNote(
+        'Invalid image link. Paste a direct https:// image URL or a public link from Google Drive, Postimages, ImgBB, Imgur, or Dropbox.'
+      );
     }
   };
 
@@ -117,6 +226,7 @@ export const ImageInput: React.FC<Props> = ({
           if (extracted && extracted !== normalizedValue) {
             latestOnChangeRef.current(extracted);
             setStatusNote('Resolved direct image from pasted link.');
+            setErrorNote('');
             setPreviewStage('direct');
           } else {
             setPreviewStage('proxy');
@@ -192,26 +302,59 @@ export const ImageInput: React.FC<Props> = ({
             >
               Postimages <ExternalLink className="w-2.5 h-2.5" />
             </a>
-            , or ImgBB links — share links are converted automatically.
+            , or{' '}
+            <a
+              href="https://imgbb.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-red-600 dark:text-red-400 font-bold underline inline-flex items-center gap-0.5"
+            >
+              ImgBB <ExternalLink className="w-2.5 h-2.5" />
+            </a>{' '}
+            links — share links are converted automatically.
           </p>
         </div>
       )}
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
         <div className="relative flex-1 min-w-0">
           <input
             type="text"
             value={value}
             onChange={(e) => handleInputChange(e.target.value)}
+            onPaste={handlePaste}
             onBlur={handleBlur}
             placeholder={placeholder}
             required={required}
-            className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600 text-base sm:text-xs"
+            aria-invalid={hasUnsafeInput || Boolean(errorNote)}
+            className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl border ${
+              hasUnsafeInput || errorNote
+                ? 'border-red-500 dark:border-red-500'
+                : 'border-zinc-300 dark:border-zinc-700'
+            } bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600 text-base sm:text-xs`}
           />
         </div>
 
+        {showPasteButton && (
+          <button
+            type="button"
+            onClick={handleClipboardButtonClick}
+            className="min-h-[44px] px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 font-semibold text-xs flex items-center gap-1.5 shrink-0 transition-colors"
+            title="Paste image link from clipboard"
+          >
+            <ClipboardPaste className="w-3.5 h-3.5 text-red-600 dark:text-red-400 shrink-0" />
+            <span className="hidden sm:inline">Paste</span>
+          </button>
+        )}
+
         {/* Live Preview Thumbnail */}
-        <div className="w-12 h-11 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 shrink-0 flex items-center justify-center relative">
+        <div
+          className={`rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700 shrink-0 flex items-center justify-center relative ${
+            fit === 'contain'
+              ? 'w-16 h-11 bg-white p-0.5'
+              : 'w-12 h-11 bg-zinc-100 dark:bg-zinc-800'
+          }`}
+        >
           {resolving ? (
             <Loader2 className="w-4 h-4 text-red-600 animate-spin" />
           ) : normalizedValue ? (
@@ -219,9 +362,9 @@ export const ImageInput: React.FC<Props> = ({
               src={previewSrc}
               alt="Preview"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${
-                previewStage === 'fallback' ? 'opacity-65' : ''
-              }`}
+              className={`w-full h-full ${
+                fit === 'contain' ? 'object-contain' : 'object-cover'
+              } ${previewStage === 'fallback' ? 'opacity-65' : ''}`}
               onError={handlePreviewError}
             />
           ) : (
@@ -230,20 +373,29 @@ export const ImageInput: React.FC<Props> = ({
         </div>
       </div>
 
-      {statusNote && !resolving && previewStage !== 'fallback' && (
+      {statusNote && !resolving && !errorNote && !hasUnsafeInput && previewStage !== 'fallback' && (
         <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span>{statusNote}</span>
         </p>
       )}
-      {hasUnsafeInput && !resolving && (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
-          Only valid HTTPS image links or local asset paths are allowed.
+      {errorNote && !resolving && (
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400 font-medium leading-relaxed flex items-start gap-1.5">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>{errorNote}</span>
         </p>
       )}
-      {previewStage === 'fallback' && !resolving && !hasUnsafeInput && (
-        <p className="text-xs text-amber-600 dark:text-amber-400 italic">
-          Preview blocked by source host; make sure link is publicly accessible.
+      {hasUnsafeInput && !resolving && !errorNote && (
+        <p role="alert" className="text-xs text-red-600 dark:text-red-400 font-medium flex items-start gap-1.5">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            Please enter a valid public https:// image link (Google Drive, Postimages, ImgBB, Imgur, Dropbox, or direct image URL).
+          </span>
+        </p>
+      )}
+      {previewStage === 'fallback' && !resolving && !hasUnsafeInput && !errorNote && (
+        <p role="alert" className="text-xs text-amber-700 dark:text-amber-300 font-medium">
+          Could not load image preview from this host. Confirm the link points to an image and is publicly viewable (&ldquo;Anyone with the link&rdquo;).
         </p>
       )}
     </div>

@@ -6,7 +6,17 @@ import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { TeaSteamAnimation } from '../../components/common/TeaSteamAnimation';
 import { SmartImage } from '../../components/common/SmartImage';
-import { ADMIN_EMAILS, db, getReadableFirestoreError } from '../../lib/firebase';
+import { ErrorBoundary } from '../../components/common/ErrorBoundary';
+import { FirestoreRulesPanel } from '../../components/admin/FirestoreRulesPanel';
+import {
+  ACTIVE_FIREBASE_PROJECT_ID,
+  ADMIN_EMAILS,
+  AdminSessionDiagnostics,
+  db,
+  ensureVerifiedAdminSession,
+  getAdminSessionDiagnostics,
+  getReadableFirestoreError,
+} from '../../lib/firebase';
 import { playOrderChime } from '../../lib/audio';
 import {
   LayoutDashboard,
@@ -30,7 +40,11 @@ import {
   LogOut,
   HelpCircle,
   ShieldAlert,
+  Copy,
+  Check,
+  FileText,
 } from 'lucide-react';
+import firestoreRulesText from '../../../firestore.rules?raw';
 
 export const AdminLayout: React.FC = () => {
   const { user, isAdmin, loading, resendVerification, refreshProfile, logout } = useAuth();
@@ -44,7 +58,10 @@ export const AdminLayout: React.FC = () => {
   const [togglingOrders, setTogglingOrders] = useState(false);
   const [checkingVerify, setCheckingVerify] = useState(false);
   const [firestorePermissionError, setFirestorePermissionError] = useState(false);
+  const [sessionDiagnostics, setSessionDiagnostics] = useState<AdminSessionDiagnostics | null>(null);
   const [recheckingAccess, setRecheckingAccess] = useState(false);
+  const [copiedRules, setCopiedRules] = useState(false);
+  const [showRules, setShowRules] = useState(false);
 
   const prevPendingIdsRef = useRef<Set<string> | null>(null);
 
@@ -100,10 +117,29 @@ export const AdminLayout: React.FC = () => {
     };
   }, [isAdmin, showToast]);
 
+  useEffect(() => {
+    if (!firestorePermissionError) {
+      setSessionDiagnostics(null);
+      return;
+    }
+    let active = true;
+    getAdminSessionDiagnostics().then((diag) => {
+      if (active) setSessionDiagnostics(diag);
+    });
+    return () => {
+      active = false;
+    };
+  }, [firestorePermissionError]);
+
   const handleRecheckAccess = async () => {
     try {
       setRecheckingAccess(true);
-      await refreshProfile();
+      await ensureVerifiedAdminSession(true);
+      try {
+        await refreshProfile();
+      } catch {
+        // Non-blocking if users/{uid} check is waiting on rules publish
+      }
       setFirestorePermissionError(false);
       showToast({
         type: 'info',
@@ -111,6 +147,7 @@ export const AdminLayout: React.FC = () => {
         message: 'If Firestore rules are published on your Firebase project, data will load shortly.',
       });
     } catch (err) {
+      getAdminSessionDiagnostics().then(setSessionDiagnostics);
       showToast({
         type: 'error',
         title: 'Permission Check Failed',
@@ -144,6 +181,10 @@ export const AdminLayout: React.FC = () => {
           : 'Online checkout is currently stopped.',
       });
     } catch (err) {
+      const raw = (err instanceof Error ? err.message : String(err)).toLowerCase();
+      if (raw.includes('permission') || raw.includes('insufficient')) {
+        setFirestorePermissionError(true);
+      }
       showToast({
         type: 'error',
         title: 'Failed to update ordering status',
@@ -306,7 +347,7 @@ export const AdminLayout: React.FC = () => {
             src={settings.logoUrl}
             fallback="/assets/aistudio/IMG_6191.JPG_cea060d1.jpeg"
             alt={settings.brandName || "Tea O'Clock"}
-            className="h-7 w-10 object-contain rounded bg-white p-0.5 shrink-0"
+            className="h-9 w-auto max-w-[120px] object-contain rounded bg-white shrink-0"
           />
           <span className="font-serif font-bold text-base text-white truncate">Tea O'Clock CMS</span>
         </div>
@@ -328,7 +369,7 @@ export const AdminLayout: React.FC = () => {
               src={settings.logoUrl}
               fallback="/assets/aistudio/IMG_6191.JPG_cea060d1.jpeg"
               alt={settings.brandName || "Tea O'Clock"}
-              className="h-9 w-12 object-contain rounded-lg bg-white p-0.5 shrink-0"
+              className="h-12 w-auto max-w-[140px] object-contain rounded-lg bg-white shrink-0"
             />
             <div>
               <h2 className="font-serif font-bold text-base text-white">Tea O'Clock</h2>
@@ -397,7 +438,7 @@ export const AdminLayout: React.FC = () => {
             <button
               type="button"
               onClick={handleToggleOnlineOrders}
-              disabled={togglingOrders}
+              disabled={loading || !isAdmin || togglingOrders}
               className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
                 settings.onlineOrdersEnabled
                   ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-400'
@@ -450,30 +491,87 @@ export const AdminLayout: React.FC = () => {
             >
               <div className="flex items-start gap-3">
                 <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <p className="text-sm font-bold text-zinc-950 dark:text-zinc-100">
                     Firestore Permissions Required
                   </p>
                   <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
                     Firebase denied access to admin collections on project{' '}
-                    <span className="font-mono font-semibold">tea-o-clock</span>. Publish your
-                    project&apos;s <span className="font-mono">firestore.rules</span> in Firebase
-                    Console (Firestore Database &rarr; Rules &rarr; Publish), then click Recheck
-                    Access.
+                    <span className="font-mono font-semibold">{ACTIVE_FIREBASE_PROJECT_ID}</span>.
+                    Replace all rules in Firebase Console (Firestore Database &rarr; Rules &rarr; Publish), then click
+                    Recheck Access.
                   </p>
+                  {sessionDiagnostics && (
+                    <p className="text-[11px] font-mono text-amber-900/90 dark:text-amber-300/90 bg-amber-100/70 dark:bg-amber-900/40 px-2.5 py-1 rounded-lg inline-block">
+                      Project: {sessionDiagnostics.projectId} &bull; DB: {sessionDiagnostics.databaseId} &bull;
+                      User: {sessionDiagnostics.signedInEmail || 'signed out'} &bull; Token Verified:{' '}
+                      {String(sessionDiagnostics.tokenEmailVerifiedClaim)}
+                    </p>
+                  )}
                 </div>
               </div>
-              <button
-                type="button"
-                disabled={recheckingAccess}
-                onClick={handleRecheckAccess}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-zinc-950 dark:bg-amber-600 hover:bg-zinc-800 dark:hover:bg-amber-500 text-white text-xs font-bold shrink-0 disabled:opacity-50"
-              >
-                {recheckingAccess ? 'Checking...' : 'Recheck Access'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(firestoreRulesText);
+                      setCopiedRules(true);
+                      setTimeout(() => setCopiedRules(false), 2500);
+                      showToast({
+                        type: 'success',
+                        title: 'Rules Copied!',
+                        message: `Paste into Firebase Console (${ACTIVE_FIREBASE_PROJECT_ID} -> Firestore -> Rules) and click Publish.`,
+                      });
+                    } catch {
+                      showToast({
+                        type: 'error',
+                        title: 'Copy Failed',
+                        message: 'Clipboard access blocked. Copy firestore.rules from the project files.',
+                      });
+                    }
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-amber-400 dark:border-amber-700 bg-white dark:bg-zinc-900 hover:bg-amber-100/70 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {copiedRules ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedRules ? 'Copied Rules' : 'Copy Rules'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRules((prev) => !prev)}
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-amber-400 dark:border-amber-700 bg-white dark:bg-zinc-900 hover:bg-amber-100/70 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>{showRules ? 'Hide Rules' : 'View Rules'}</span>
+                </button>
+                <a
+                  href={`https://console.firebase.google.com/project/${ACTIVE_FIREBASE_PROJECT_ID}/firestore/rules`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] px-4 py-2 rounded-xl border border-amber-400 dark:border-amber-700 bg-white dark:bg-zinc-900 hover:bg-amber-100/70 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <span>Open Rules Console</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  type="button"
+                  disabled={recheckingAccess}
+                  onClick={handleRecheckAccess}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-zinc-950 dark:bg-amber-600 hover:bg-zinc-800 dark:hover:bg-amber-500 text-white text-xs font-bold shrink-0 disabled:opacity-50 whitespace-nowrap"
+                >
+                  {recheckingAccess ? 'Checking...' : 'Recheck Access'}
+                </button>
+              </div>
             </div>
           )}
-          <Outlet />
+          {firestorePermissionError && showRules && <FirestoreRulesPanel compact />}
+          <ErrorBoundary scopeLabel="Admin Section">
+            <Outlet />
+          </ErrorBoundary>
         </div>
       </main>
     </div>

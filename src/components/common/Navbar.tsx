@@ -40,7 +40,7 @@ export const Navbar: React.FC = () => {
             fallback="/assets/aistudio/IMG_6191.JPG_cea060d1.jpeg"
             alt={settings.brandName || "Tea O'Clock"}
             priority
-            className="h-9 w-12 md:h-10 md:w-14 object-contain rounded-lg bg-white p-0.5 border border-zinc-200/90 dark:border-zinc-700 shrink-0"
+            className="h-12 w-auto min-w-[48px] max-w-[136px] sm:max-w-[180px] md:h-14 md:max-w-[210px] object-contain rounded-lg bg-white border border-zinc-200/90 dark:border-zinc-700 shrink-0"
           />
           <span className="font-serif text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-zinc-950 dark:text-white group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors truncate">
             {settings.brandName || "Tea O'Clock"}

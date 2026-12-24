@@ -17,6 +17,8 @@ import {
   LogIn,
   LogOut,
   Plus,
+  Minus,
+  X,
   User as UserIcon,
   Mail,
   Phone,
@@ -84,7 +86,10 @@ export const ProfilePage: React.FC = () => {
         setMenuItems(list);
         setLoadingMenu(false);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[ProfilePage] Failed to load favorites menu:', error);
+        }
         setLoadingMenu(false);
       }
     );
@@ -247,7 +252,7 @@ export const ProfilePage: React.FC = () => {
             />
           ) : (
             <div className="w-16 h-16 rounded-2xl bg-zinc-950 dark:bg-zinc-800 text-white flex items-center justify-center font-serif text-2xl font-bold uppercase shrink-0">
-              {user ? displayName[0] : <UserIcon className="w-7 h-7 text-red-400" />}
+              {user ? displayName.trim()[0] || 'T' : <UserIcon className="w-7 h-7 text-red-400" />}
             </div>
           )}
           <div className="min-w-0">
@@ -763,12 +768,32 @@ export const ProfilePage: React.FC = () => {
 
       {/* Variant Picker Modal */}
       {activeModalItem && (
-        <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn overflow-y-auto">
-          <div className="bg-white dark:bg-zinc-900 max-w-md w-full max-h-[90vh] overflow-y-auto my-auto rounded-2xl p-5 sm:p-6 border border-zinc-200 dark:border-zinc-800 shadow-xl">
-            <h3 className="font-serif text-xl font-bold text-zinc-950 dark:text-zinc-100 mb-1">
-              {activeModalItem.name}
-            </h3>
-            <p className="text-xs text-zinc-500 mb-4">{activeModalItem.description}</p>
+        <div
+          className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn overflow-y-auto"
+          onClick={() => setActiveModalItem(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-zinc-900 max-w-md w-full max-h-[90vh] overflow-y-auto my-auto rounded-2xl p-5 sm:p-6 border border-zinc-200 dark:border-zinc-800 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h3 className="font-serif text-xl font-bold text-zinc-950 dark:text-zinc-100">
+                  {activeModalItem.name}
+                </h3>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+                  {activeModalItem.description}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveModalItem(null)}
+                aria-label="Close item customization"
+                className="w-11 h-11 rounded-xl flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
             {activeModalItem.variants && activeModalItem.variants.length > 0 && (
               <div className="mb-4">
@@ -781,7 +806,7 @@ export const ProfilePage: React.FC = () => {
                       key={v.name}
                       type="button"
                       onClick={() => setSelectedVariant(v.name)}
-                      className={`w-full flex items-center justify-between p-3 rounded-xl border text-xs font-semibold transition-all ${
+                      className={`w-full min-h-[44px] flex items-center justify-between p-3 rounded-xl border text-xs sm:text-sm font-semibold transition-all ${
                         selectedVariant === v.name
                           ? 'border-red-600 bg-red-50 dark:bg-red-950/40 text-zinc-950 dark:text-red-300'
                           : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400'
@@ -796,37 +821,43 @@ export const ProfilePage: React.FC = () => {
             )}
 
             <div className="mb-4">
-              <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+              <label
+                htmlFor="profile-item-note"
+                className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5"
+              >
                 Special Requests (Optional):
               </label>
               <input
+                id="profile-item-note"
                 type="text"
                 placeholder="e.g. Less sugar, extra hot..."
                 value={itemNote}
                 onChange={(e) => setItemNote(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+                className="w-full min-h-[44px] px-3.5 py-2 text-base sm:text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100 focus:outline-none focus:border-red-600"
               />
             </div>
 
             <div className="flex items-center justify-between mb-6">
               <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Quantity</span>
-              <div className="flex items-center gap-3 border border-zinc-200 dark:border-zinc-700 rounded-xl px-3 py-1 bg-zinc-50 dark:bg-zinc-800">
+              <div className="flex items-center border border-zinc-200 dark:border-zinc-700 rounded-xl bg-zinc-50 dark:bg-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  className="text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 font-bold"
+                  aria-label="Decrease quantity"
+                  className="w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  -
+                  <Minus className="w-4 h-4" />
                 </button>
-                <span className="text-sm font-bold tabular-nums min-w-[20px] text-center">
+                <span className="text-sm font-bold tabular-nums min-w-[28px] text-center">
                   {quantity}
                 </span>
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => q + 1)}
-                  className="text-zinc-500 hover:text-zinc-950 dark:hover:text-zinc-100 font-bold"
+                  aria-label="Increase quantity"
+                  className="w-11 h-11 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white transition-colors"
                 >
-                  +
+                  <Plus className="w-4 h-4" />
                 </button>
               </div>
             </div>
@@ -835,14 +866,14 @@ export const ProfilePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setActiveModalItem(null)}
-                className="flex-1 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300"
+                className="flex-1 min-h-[44px] rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs sm:text-sm font-bold text-zinc-700 dark:text-zinc-300"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmAddToCart}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow transition-colors"
+                className="flex-1 min-h-[44px] rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold shadow transition-colors"
               >
                 Add to Tray
               </button>

@@ -15,11 +15,12 @@ import {
   sanitizeGoogleMapsEmbedUrl,
   sanitizeInternalOrExternalLink,
 } from '../lib/urlSafety';
-import { Coupon, FaqItem, MenuItem, Review } from '../types';
+import { Coupon, FaqItem, GalleryItem, MenuItem, Review } from '../types';
 import { CardSkeleton } from '../components/common/SkeletonLoader';
 import { SmartImage } from '../components/common/SmartImage';
 import { LazyMapEmbed } from '../components/common/LazyMapEmbed';
 import {
+  AlertCircle,
   ArrowRight,
   Clock,
   MapPin,
@@ -92,6 +93,7 @@ export const HomePage: React.FC = () => {
   const location = useLocation();
 
   const [featuredItems, setFeaturedItems] = useState<MenuItem[]>([]);
+  const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>(() => DEFAULT_FAQS.filter((f) => f.active).slice(0, 4));
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
@@ -116,9 +118,29 @@ export const HomePage: React.FC = () => {
         setFeaturedItems(featured);
         setLoading(false);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[HomePage] Failed to load menuItems:', error);
+        }
         setFeaturedItems([]);
         setLoading(false);
+      }
+    );
+
+    const unsubGallery = onSnapshot(
+      query(collection(db, 'gallery'), limit(8)),
+      (snap) => {
+        const source = snap.docs
+          .map((d) => ({ ...(d.data() as GalleryItem), id: d.id }))
+          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+          .slice(0, 4);
+        setGalleryItems(source);
+      },
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[HomePage] Failed to load gallery:', error);
+        }
+        setGalleryItems([]);
       }
     );
 
@@ -134,7 +156,10 @@ export const HomePage: React.FC = () => {
         });
         setReviews(sorted.slice(0, 3));
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[HomePage] Failed to load reviews:', error);
+        }
         setReviews([]);
       }
     );
@@ -153,13 +178,17 @@ export const HomePage: React.FC = () => {
           .slice(0, 4);
         setFaqs(activeList);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[HomePage] Failed to load faqs:', error);
+        }
         setFaqs(DEFAULT_FAQS.filter((f) => f.active).slice(0, 4));
       }
     );
 
     return () => {
       unsubItems();
+      unsubGallery();
       unsubReviews();
       unsubFaqs();
     };
@@ -300,7 +329,6 @@ export const HomePage: React.FC = () => {
                 </a>
               </div>
 
-              {/* Unboxed Real Status Line */}
               <div className="mt-7 pt-5 border-t border-white/15 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-zinc-200">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-white">
                   <Clock className="w-3.5 h-3.5 text-red-400 shrink-0" />
@@ -314,10 +342,32 @@ export const HomePage: React.FC = () => {
                   ·
                 </span>
                 <span className="hidden sm:inline text-zinc-300">
-                  Cash &amp; FonePay / eSewa Accepted
+                  {settings.onlineOrdersEnabled
+                    ? 'Online Ordering Open'
+                    : 'Online Ordering Paused'}
                 </span>
               </div>
             </div>
+          </div>
+        </section>
+      )}
+
+      {!settings.onlineOrdersEnabled && (
+        <section className="site-container">
+          <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800 flex items-center gap-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+            <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              {settings.onlineOrdersPausedMessage ||
+                'Online ordering is temporarily paused.'}{' '}
+              Please call{' '}
+              <a
+                href={`tel:+977${settings.phone || '9856004204'}`}
+                className="font-bold underline"
+              >
+                +977 {settings.phone || '9856004204'}
+              </a>{' '}
+              or visit us in Lakeside.
+            </span>
           </div>
         </section>
       )}
@@ -669,7 +719,21 @@ export const HomePage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {RESTAURANT_MOMENTS.map((photo, idx) => (
+            {(galleryItems.length > 0
+              ? galleryItems.map((item) => ({
+                  src: item.imageUrl,
+                  caption: item.caption,
+                  detail:
+                    item.category === 'tea'
+                      ? 'Artisan Teas'
+                      : item.category === 'food'
+                      ? 'Momo & Cuisine'
+                      : item.category === 'lake_view'
+                      ? 'Phewa Lake Views'
+                      : 'Tea House Ambience',
+                }))
+              : RESTAURANT_MOMENTS
+            ).map((photo, idx) => (
               <div
                 key={idx}
                 className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-zinc-900 border border-zinc-200 dark:border-zinc-800"

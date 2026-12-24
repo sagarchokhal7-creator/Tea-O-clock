@@ -60,7 +60,10 @@ export function usePageContent(pageId: string) {
         }
         setLoading(false);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn(`[usePageContent] Failed to load page "${pageId}":`, error);
+        }
         setContent(mergePageContent(pageId));
         setLoading(false);
       }

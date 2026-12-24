@@ -27,6 +27,7 @@ import {
   Clock,
   ShoppingBag,
   ArrowRight,
+  AlertCircle,
 } from 'lucide-react';
 
 interface MenuCardProps {
@@ -278,7 +279,10 @@ export const MenuPage: React.FC = () => {
         );
         markLoaded();
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[MenuPage] Failed to load categories:', error);
+        }
         setCategories([]);
         markLoaded();
       }
@@ -291,7 +295,10 @@ export const MenuPage: React.FC = () => {
         setItems(source.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
         markLoaded();
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[MenuPage] Failed to load menuItems:', error);
+        }
         setItems([]);
         markLoaded();
       }
@@ -471,6 +478,24 @@ export const MenuPage: React.FC = () => {
               {headerSec.description}
             </p>
           )}
+        </div>
+      )}
+
+      {!settings.onlineOrdersEnabled && (
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300/80 dark:border-amber-800 flex items-center gap-3 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+          <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span>
+            {settings.onlineOrdersPausedMessage ||
+              'Online ordering is temporarily paused.'}{' '}
+            You can still browse our menu or call{' '}
+            <a
+              href={`tel:+977${settings.phone || '9856004204'}`}
+              className="font-bold underline"
+            >
+              +977 {settings.phone || '9856004204'}
+            </a>
+            .
+          </span>
         </div>
       )}
 

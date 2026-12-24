@@ -48,6 +48,7 @@ export const Footer: React.FC = () => {
 
   const handleSubscribe = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (subscribing) return;
     const cleaned = newsletterEmail.trim().toLowerCase();
     if (!isValidEmail(cleaned)) {
       showToast({
@@ -103,7 +104,7 @@ export const Footer: React.FC = () => {
                 src={settings.logoUrl}
                 fallback="/assets/aistudio/IMG_6191.JPG_cea060d1.jpeg"
                 alt={settings.brandName}
-                className="h-11 w-14 object-contain rounded-lg bg-white p-1 border border-zinc-800 shrink-0"
+                className="h-16 w-auto min-w-[64px] max-w-[180px] object-contain rounded-xl bg-white border border-zinc-800 shrink-0"
               />
               <div>
                 <h3 className="font-serif text-xl font-bold text-white">

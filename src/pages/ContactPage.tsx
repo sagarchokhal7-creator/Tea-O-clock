@@ -22,6 +22,7 @@ import {
   MessageCircle,
   Navigation,
   CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 
 export const ContactPage: React.FC = () => {
@@ -46,6 +47,7 @@ export const ContactPage: React.FC = () => {
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
+  const [formError, setFormError] = useState('');
 
   useEffect(() => {
     if (!subjects.includes(subject)) {
@@ -55,14 +57,21 @@ export const ContactPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (sending) return;
+    setFormError('');
+    setSentSuccess(false);
 
     if (!name.trim() || !email.trim() || !message.trim()) {
-      showToast({ type: 'error', title: 'Please fill in all required fields' });
+      const msg = 'Please fill in your name, email address, and message.';
+      setFormError(msg);
+      showToast({ type: 'error', title: 'Missing Required Fields', message: msg });
       return;
     }
 
-    if (!isValidEmail(email)) {
-      showToast({ type: 'error', title: 'Please enter a valid email address' });
+    if (!isValidEmail(email.trim())) {
+      const msg = 'Please enter a valid email address.';
+      setFormError(msg);
+      showToast({ type: 'error', title: msg });
       return;
     }
 
@@ -104,10 +113,12 @@ export const ContactPage: React.FC = () => {
         message: 'Thank you for reaching out to Tea O’Clock. We will get back to you promptly.',
       });
     } catch (error) {
+      const msg = getReadableFirestoreError(error);
+      setFormError(msg);
       showToast({
         type: 'error',
         title: 'Failed to Send Message',
-        message: getReadableFirestoreError(error),
+        message: msg,
       });
     } finally {
       setSending(false);
@@ -255,7 +266,17 @@ export const ContactPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4 text-sm">
+          {formError && (
+            <div
+              role="alert"
+              className="p-4 rounded-2xl bg-red-50 dark:bg-red-950/40 border border-red-500/30 text-red-700 dark:text-red-300 text-xs flex items-center gap-3"
+            >
+              <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} noValidate className="space-y-4 text-sm">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1.5 text-sm">

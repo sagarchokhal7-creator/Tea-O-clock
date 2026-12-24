@@ -6,7 +6,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useToast } from '../context/ToastContext';
-import { formatNPR, isValidNepaliPhone } from '../lib/nepalTime';
+import { formatNPR, getRestaurantDateISO, isValidNepaliPhone } from '../lib/nepalTime';
 import { CartItem, Coupon, MenuItem, Order, OrderType } from '../types';
 import { SmartImage } from '../components/common/SmartImage';
 import { CheckoutSteps } from '../components/common/CheckoutSteps';
@@ -16,6 +16,7 @@ import {
   Bike,
   QrCode,
   Banknote,
+  ArrowLeft,
   ArrowRight,
   ShieldCheck,
   AlertCircle,
@@ -38,6 +39,30 @@ interface ConfirmedOrderSnapshot {
   items: CartItem[];
 }
 
+interface CheckoutDraft {
+  userId?: string | null;
+  deliveryAddress?: string;
+  customerName?: string;
+  customerPhone?: string;
+  notes?: string;
+  paymentMethod?: 'cash' | 'qr_counter';
+}
+
+const CHECKOUT_DRAFT_KEY = 'teaoclock_checkout_draft';
+
+function readCheckoutDraft(currentUid?: string | null): CheckoutDraft {
+  try {
+    const raw = sessionStorage.getItem(CHECKOUT_DRAFT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as CheckoutDraft;
+    if (!parsed || typeof parsed !== 'object') return {};
+    if (currentUid && parsed.userId && parsed.userId !== currentUid) return {};
+    return parsed;
+  } catch {
+    return {};
+  }
+}
+
 export const CheckoutPage: React.FC = () => {
   const { items, subtotal, discount, appliedCoupon, removeCoupon, clearCart } = useCart();
   const { user, profile } = useAuth();
@@ -45,14 +70,22 @@ export const CheckoutPage: React.FC = () => {
   const { showToast } = useToast();
   const navigate = useNavigate();
 
+  const initialDraft = readCheckoutDraft(user?.uid);
+
   const orderType: OrderType = 'delivery';
-  const [deliveryAddress, setDeliveryAddress] = useState<string>('');
-  const [customerName, setCustomerName] = useState<string>(
-    user?.displayName || profile?.name || ''
+  const [deliveryAddress, setDeliveryAddress] = useState<string>(
+    initialDraft.deliveryAddress || ''
   );
-  const [customerPhone, setCustomerPhone] = useState<string>(profile?.phone || '');
-  const [notes, setNotes] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'qr_counter'>('cash');
+  const [customerName, setCustomerName] = useState<string>(
+    initialDraft.customerName || user?.displayName || profile?.name || ''
+  );
+  const [customerPhone, setCustomerPhone] = useState<string>(
+    initialDraft.customerPhone || profile?.phone || ''
+  );
+  const [notes, setNotes] = useState<string>(initialDraft.notes || '');
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'qr_counter'>(
+    initialDraft.paymentMethod === 'qr_counter' ? 'qr_counter' : 'cash'
+  );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [confirmedOrder, setConfirmedOrder] = useState<ConfirmedOrderSnapshot | null>(null);
@@ -69,6 +102,23 @@ export const CheckoutPage: React.FC = () => {
       setCustomerPhone(profile.phone);
     }
   }, [user, profile, customerName, customerPhone]);
+
+  useEffect(() => {
+    if (confirmedOrder) return;
+    try {
+      const draft: CheckoutDraft = {
+        userId: user?.uid || null,
+        deliveryAddress,
+        customerName,
+        customerPhone,
+        notes,
+        paymentMethod,
+      };
+      sessionStorage.setItem(CHECKOUT_DRAFT_KEY, JSON.stringify(draft));
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
+  }, [user?.uid, deliveryAddress, customerName, customerPhone, notes, paymentMethod, confirmedOrder]);
 
   // If cart is empty and no order placed yet
   if (items.length === 0 && !confirmedOrder) {
@@ -93,9 +143,7 @@ export const CheckoutPage: React.FC = () => {
   // Delivery fee is only charged if orderType is delivery
   const actualDeliveryFee = settings.deliveryEnabled ? settings.deliveryFee : 0;
   const taxableAmount = Math.max(0, subtotal - discount);
-  const tax = (taxableAmount * settings.taxPercentage) / 100;
-  const serviceCharge = (taxableAmount * settings.serviceChargePercentage) / 100;
-  const grandTotal = taxableAmount + actualDeliveryFee + tax + serviceCharge;
+  const grandTotal = taxableAmount + actualDeliveryFee;
 
   const focusFirstError = (errors: FieldErrors) => {
     const order: (keyof FieldErrors)[] = [
@@ -254,36 +302,41 @@ export const CheckoutPage: React.FC = () => {
 
       if (appliedCoupon?.id) {
         const couponSnap = await getDoc(doc(db, 'coupons', appliedCoupon.id));
-        if (couponSnap.exists()) {
-          const liveCoupon = couponSnap.data() as Coupon;
-          const nowDate = new Date().toISOString().split('T')[0];
-          const notExpired = !liveCoupon.expiryDate || liveCoupon.expiryDate >= nowDate;
-          if (liveCoupon.active && notExpired && verifiedSubtotal >= (liveCoupon.minOrder || 0)) {
-            verifiedCouponCode = liveCoupon.code;
-            if (liveCoupon.discountType === 'percentage') {
-              const rawDisc = (verifiedSubtotal * liveCoupon.discountValue) / 100;
-              verifiedDiscount = liveCoupon.maxDiscount
-                ? Math.min(rawDisc, liveCoupon.maxDiscount)
-                : rawDisc;
-            } else {
-              verifiedDiscount = Math.min(liveCoupon.discountValue, verifiedSubtotal);
-            }
-            verifiedDiscount = Math.round(verifiedDiscount * 100) / 100;
+        const liveCoupon = couponSnap.exists() ? (couponSnap.data() as Coupon) : null;
+        const todayISO = getRestaurantDateISO(0, settings.timezone);
+        const notExpired = !liveCoupon?.expiryDate || liveCoupon.expiryDate >= todayISO;
+        if (
+          liveCoupon &&
+          liveCoupon.active &&
+          notExpired &&
+          verifiedSubtotal >= (liveCoupon.minOrder || 0)
+        ) {
+          verifiedCouponCode = liveCoupon.code;
+          if (liveCoupon.discountType === 'percentage') {
+            const rawDisc = (verifiedSubtotal * liveCoupon.discountValue) / 100;
+            verifiedDiscount = liveCoupon.maxDiscount
+              ? Math.min(rawDisc, liveCoupon.maxDiscount)
+              : rawDisc;
           } else {
-            removeCoupon();
+            verifiedDiscount = Math.min(liveCoupon.discountValue, verifiedSubtotal);
           }
+          verifiedDiscount = Math.round(verifiedDiscount * 100) / 100;
+        } else {
+          removeCoupon();
+          showToast({
+            type: 'error',
+            title: 'Promo Code Expired or Invalid',
+            message: `Coupon "${appliedCoupon.code}" is no longer valid. Please review the updated total and confirm.`,
+          });
+          setIsSubmitting(false);
+          return;
         }
       }
 
       const verifiedDeliveryFee = settings.deliveryEnabled ? settings.deliveryFee : 0;
       const verifiedTaxable = Math.max(0, verifiedSubtotal - verifiedDiscount);
-      const verifiedTax = Math.round(((verifiedTaxable * settings.taxPercentage) / 100) * 100) / 100;
-      const verifiedService =
-        Math.round(((verifiedTaxable * settings.serviceChargePercentage) / 100) * 100) / 100;
       const verifiedTotal =
-        Math.round(
-          (verifiedTaxable + verifiedDeliveryFee + verifiedTax + verifiedService) * 100
-        ) / 100;
+        Math.round((verifiedTaxable + verifiedDeliveryFee) * 100) / 100;
 
       const nowIso = new Date().toISOString();
       const orderId = `ord-${Date.now()}`;
@@ -307,8 +360,8 @@ export const CheckoutPage: React.FC = () => {
         subtotal: verifiedSubtotal,
         discount: verifiedDiscount,
         deliveryFee: verifiedDeliveryFee,
-        tax: verifiedTax,
-        serviceCharge: verifiedService,
+        tax: 0,
+        serviceCharge: 0,
         total: verifiedTotal,
         status: 'Pending',
         paymentMethod,
@@ -339,6 +392,11 @@ export const CheckoutPage: React.FC = () => {
         items: verifiedItems,
       });
       clearCart();
+      try {
+        sessionStorage.removeItem(CHECKOUT_DRAFT_KEY);
+      } catch {
+        // Ignore storage errors
+      }
 
       showToast({
         type: 'order',
@@ -452,13 +510,23 @@ export const CheckoutPage: React.FC = () => {
     <div className="site-container py-6 md:py-8 min-[1200px]:py-10 pb-36 md:pb-12 space-y-6">
       <CheckoutSteps currentStep={2} />
 
-      <div>
-        <h1 className="font-serif text-3xl font-bold text-zinc-950 dark:text-zinc-100">
-          Checkout &amp; Details
-        </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-          Tell us how you would like to enjoy your {settings.brandName} experience today.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-zinc-200/80 dark:border-zinc-800 pb-5">
+        <div>
+          <h1 className="font-serif text-3xl font-bold text-zinc-950 dark:text-zinc-100">
+            Checkout &amp; Details
+          </h1>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
+            Enter your Pokhara delivery address and choose cash or QR payment.
+          </p>
+        </div>
+
+        <Link
+          to="/cart"
+          className="inline-flex items-center gap-2 min-h-[44px] px-4 rounded-xl border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-sm font-semibold text-zinc-800 dark:text-zinc-200 whitespace-nowrap shrink-0 self-start sm:self-auto transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to Cart</span>
+        </Link>
       </div>
 
       {!settings.onlineOrdersEnabled && (
@@ -723,9 +791,17 @@ export const CheckoutPage: React.FC = () => {
         {/* Right Col: Summary & Place Order */}
         <div className="space-y-6">
           <div className="bg-white dark:bg-zinc-900 p-6 rounded-2xl border border-zinc-200/80 dark:border-zinc-800 space-y-4">
-            <h2 className="font-serif font-bold text-base text-zinc-950 dark:text-zinc-100 pb-2 border-b border-zinc-100 dark:border-zinc-800">
-              Order Summary ({items.length} {items.length === 1 ? 'item' : 'items'})
-            </h2>
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-100 dark:border-zinc-800">
+              <h2 className="font-serif font-bold text-base text-zinc-950 dark:text-zinc-100">
+                Order Summary ({items.length} {items.length === 1 ? 'item' : 'items'})
+              </h2>
+              <Link
+                to="/cart"
+                className="text-xs font-bold text-red-600 dark:text-red-400 hover:underline whitespace-nowrap"
+              >
+                Edit Tray
+              </Link>
+            </div>
 
             <div className="max-h-60 overflow-y-auto space-y-2.5 pr-1">
               {items.map((it, idx) => (
@@ -763,16 +839,6 @@ export const CheckoutPage: React.FC = () => {
                 <span className="tabular-nums">{actualDeliveryFee > 0 ? formatNPR(actualDeliveryFee) : 'Free'}</span>
               </div>
 
-              <div className="flex justify-between">
-                <span>VAT ({settings.taxPercentage}%)</span>
-                <span className="tabular-nums">{formatNPR(tax)}</span>
-              </div>
-
-              <div className="flex justify-between">
-                <span>Service Charge ({settings.serviceChargePercentage}%)</span>
-                <span className="tabular-nums">{formatNPR(serviceCharge)}</span>
-              </div>
-
               <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-baseline text-sm font-bold text-zinc-950 dark:text-zinc-100">
                 <span>Total Amount</span>
                 <span className="font-serif text-2xl text-red-600 dark:text-red-400 tabular-nums">
@@ -780,6 +846,16 @@ export const CheckoutPage: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {settings.minOrderAmount > 0 && subtotal < settings.minOrderAmount && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300/70 dark:border-amber-800/60 text-xs text-amber-800 dark:text-amber-300 font-medium">
+                Add {formatNPR(settings.minOrderAmount - subtotal)} more to meet the{' '}
+                {formatNPR(settings.minOrderAmount)} minimum delivery order.{' '}
+                <Link to="/menu" className="font-bold underline underline-offset-2">
+                  Add items
+                </Link>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -800,12 +876,19 @@ export const CheckoutPage: React.FC = () => {
       </form>
 
       {/* Sticky Mobile Bottom Action Bar above MobileBottomBar */}
-      <div className="fixed bottom-[calc(4.65rem+env(safe-area-inset-bottom))] left-4 right-4 z-30 md:hidden">
+      <div className="fixed bottom-[calc(4.65rem+env(safe-area-inset-bottom))] left-4 right-4 z-30 md:hidden flex items-center gap-2">
+        <Link
+          to="/cart"
+          aria-label="Go back to Cart"
+          className="w-[52px] min-h-[52px] rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-100 shadow-xl flex items-center justify-center shrink-0 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </Link>
         <button
           type="button"
-          onClick={() => handlePlaceOrder()}
-          disabled={isSubmitting || !user || !settings.onlineOrdersEnabled}
-          className="w-full min-h-[52px] px-4 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white shadow-xl flex items-center justify-between gap-3 transition-colors"
+          onClick={() => (!user ? navigate('/login?redirect=/checkout') : handlePlaceOrder())}
+          disabled={isSubmitting || (Boolean(user) && !settings.onlineOrdersEnabled)}
+          className="flex-1 min-w-0 min-h-[52px] px-4 py-2.5 rounded-2xl bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white shadow-xl flex items-center justify-between gap-3 transition-colors"
         >
           <div className="text-left min-w-0">
             <span className="text-xs text-red-100 block leading-tight">Total Payable</span>

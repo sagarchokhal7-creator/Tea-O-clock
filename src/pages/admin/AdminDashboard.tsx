@@ -15,8 +15,14 @@ import {
   getRestaurantDateISO,
 } from '../../lib/nepalTime';
 import { Expense, ExpenseCategory, Message, Order, Review } from '../../types';
-import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
 import { downloadCsvSafely } from '../../lib/urlSafety';
+import { useAuth } from '../../context/AuthContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
@@ -39,6 +45,8 @@ import {
   Receipt,
   Calendar,
   X,
+  Image as ImageIcon,
+  Settings,
 } from 'lucide-react';
 
 type PeriodFilter = 'today' | 'week' | 'month' | 'all' | 'custom';
@@ -69,6 +77,7 @@ function getLocalDateIsoInTz(isoTimestamp: string | undefined, timezone?: string
 }
 
 export const AdminDashboard: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { settings } = useSiteSettings();
   const { showToast } = useToast();
 
@@ -146,7 +155,8 @@ export const AdminDashboard: React.FC = () => {
         setExpenses(list);
         markLoaded();
       },
-      () => {
+      (err) => {
+        if (import.meta.env.DEV) console.warn('Expenses listener error:', err);
         markLoaded();
       }
     );
@@ -157,7 +167,10 @@ export const AdminDashboard: React.FC = () => {
         setMessages(snap.docs.map((d) => ({ ...(d.data() as Message), id: d.id })));
         markLoaded();
       },
-      () => markLoaded()
+      (err) => {
+        if (import.meta.env.DEV) console.warn('Messages listener error:', err);
+        markLoaded();
+      }
     );
 
     const unsubRev = onSnapshot(
@@ -166,7 +179,10 @@ export const AdminDashboard: React.FC = () => {
         setReviews(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
         markLoaded();
       },
-      () => markLoaded()
+      (err) => {
+        if (import.meta.env.DEV) console.warn('Reviews listener error:', err);
+        markLoaded();
+      }
     );
 
     return () => {
@@ -271,6 +287,7 @@ export const AdminDashboard: React.FC = () => {
 
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authLoading || !isAdmin || savingExpense) return;
     const cleanTitle = expTitle.trim();
     const numericAmount = Number(expAmount);
 
@@ -278,8 +295,12 @@ export const AdminDashboard: React.FC = () => {
       showToast({ type: 'error', title: 'Missing Title', message: 'Enter what this expense was for.' });
       return;
     }
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      showToast({ type: 'error', title: 'Invalid Amount', message: 'Enter a valid amount greater than 0.' });
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 10000000) {
+      showToast({
+        type: 'error',
+        title: 'Invalid Amount',
+        message: 'Enter a valid amount between 1 and 10,000,000.',
+      });
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expDate)) {
@@ -303,6 +324,7 @@ export const AdminDashboard: React.FC = () => {
 
     try {
       setSavingExpense(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'expenses', newId), payload);
       showToast({
         type: 'success',
@@ -325,9 +347,10 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const handleConfirmDeleteExpense = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || authLoading || !isAdmin) return;
     try {
       setDeletingExpense(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'expenses', deleteTarget.id));
       showToast({
         type: 'info',
@@ -829,6 +852,20 @@ export const AdminDashboard: React.FC = () => {
                 <HelpCircle className="w-4 h-4 text-red-600 shrink-0" />
                 <span>Manage FAQs</span>
               </Link>
+              <Link
+                to="/admin/settings#brand-logo"
+                className="min-h-[44px] p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 font-semibold flex items-center gap-2 transition-colors"
+              >
+                <ImageIcon className="w-4 h-4 text-red-600 shrink-0" />
+                <span>Update Logo</span>
+              </Link>
+              <Link
+                to="/admin/settings"
+                className="min-h-[44px] p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700 font-semibold flex items-center gap-2 transition-colors"
+              >
+                <Settings className="w-4 h-4 text-red-600 shrink-0" />
+                <span>Site Settings</span>
+              </Link>
             </div>
           </div>
         </div>
@@ -961,7 +998,7 @@ export const AdminDashboard: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={savingExpense}
+                  disabled={savingExpense || authLoading || !isAdmin}
                   className="min-h-[44px] px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold disabled:opacity-50"
                 >
                   {savingExpense ? 'Saving...' : 'Save Expense'}

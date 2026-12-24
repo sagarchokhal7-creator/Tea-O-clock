@@ -1,11 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { collection, deleteDoc, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
 import { Order, OrderStatus } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { formatNPR, formatDateTimeInTimezone } from '../../lib/nepalTime';
-import { db, getReadableFirestoreError } from '../../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
 import { downloadCsvSafely } from '../../lib/urlSafety';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import {
@@ -30,6 +36,7 @@ const ALL_STATUSES: OrderStatus[] = [
 ];
 
 export const AdminOrders: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { settings, updateSettings } = useSiteSettings();
   const { showToast } = useToast();
 
@@ -90,19 +97,24 @@ export const AdminOrders: React.FC = () => {
   }, [showToast]);
 
   const handleUpdateStatus = async (order: Order, newStatus: OrderStatus) => {
+    if (authLoading || !isAdmin || updatingOrderId === order.id) return;
     const nowIso = new Date().toISOString();
     const nextHistory = [
       ...(order.statusHistory || []),
       { status: newStatus, timestamp: nowIso },
-    ];
+    ].slice(-30);
 
     try {
       setUpdatingOrderId(order.id);
-      await updateDoc(doc(db, 'orders', order.id), {
-        status: newStatus,
-        updatedAt: nowIso,
-        statusHistory: nextHistory,
-      });
+      await ensureVerifiedAdminSession();
+      await updateDoc(
+        doc(db, 'orders', order.id),
+        stripUndefined({
+          status: newStatus,
+          updatedAt: nowIso,
+          statusHistory: nextHistory,
+        })
+      );
 
       showToast({
         type: 'success',
@@ -121,8 +133,9 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleCancelOrder = async () => {
-    if (!selectedOrder) return;
-    if (!cancelReason.trim()) {
+    if (!selectedOrder || authLoading || !isAdmin || cancelling) return;
+    const reason = cancelReason.trim().slice(0, 300);
+    if (!reason) {
       setCancelError('Please provide a reason for cancelling this order.');
       return;
     }
@@ -130,22 +143,26 @@ export const AdminOrders: React.FC = () => {
     const nowIso = new Date().toISOString();
     const nextHistory = [
       ...(selectedOrder.statusHistory || []),
-      { status: 'Cancelled' as OrderStatus, timestamp: nowIso, note: cancelReason.trim() },
-    ];
+      { status: 'Cancelled' as OrderStatus, timestamp: nowIso, note: reason },
+    ].slice(-30);
 
     try {
       setCancelling(true);
-      await updateDoc(doc(db, 'orders', selectedOrder.id), {
-        status: 'Cancelled',
-        cancelReason: cancelReason.trim(),
-        updatedAt: nowIso,
-        statusHistory: nextHistory,
-      });
+      await ensureVerifiedAdminSession();
+      await updateDoc(
+        doc(db, 'orders', selectedOrder.id),
+        stripUndefined({
+          status: 'Cancelled',
+          cancelReason: reason,
+          updatedAt: nowIso,
+          statusHistory: nextHistory,
+        })
+      );
 
       showToast({
         type: 'info',
         title: 'Order Cancelled',
-        message: `Reason: ${cancelReason.trim()}`,
+        message: `Reason: ${reason}`,
       });
       setCancelModalOpen(false);
     } catch (err) {
@@ -158,12 +175,18 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleSavePrepTime = async () => {
+    if (authLoading || !isAdmin) return;
+    const clamped = Number.isFinite(Number(prepTimeInput))
+      ? Math.max(0, Math.min(300, Math.round(Number(prepTimeInput))))
+      : settings.defaultPrepTimeMinutes || 25;
+    setPrepTimeInput(clamped);
+    if (clamped === (settings.defaultPrepTimeMinutes ?? 25)) return;
     try {
-      await updateSettings({ defaultPrepTimeMinutes: Number(prepTimeInput) });
+      await updateSettings({ defaultPrepTimeMinutes: clamped });
       showToast({
         type: 'success',
         title: 'Preparation Time Saved',
-        message: `Default prep time set to ${prepTimeInput} minutes.`,
+        message: `Default prep time set to ${clamped} minutes.`,
       });
     } catch (err) {
       showToast({
@@ -175,9 +198,11 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleTogglePaymentStatus = async (order: Order) => {
+    if (authLoading || !isAdmin || updatingOrderId === order.id) return;
     const nextStatus = order.paymentStatus === 'paid' ? 'pending' : 'paid';
     try {
       setUpdatingOrderId(order.id);
+      await ensureVerifiedAdminSession();
       await updateDoc(doc(db, 'orders', order.id), {
         paymentStatus: nextStatus,
         updatedAt: new Date().toISOString(),
@@ -198,16 +223,21 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleSaveOrderEta = async (order: Order) => {
+    if (authLoading || !isAdmin || updatingOrderId === order.id) return;
+    const clampedEta = Number.isFinite(Number(orderEtaInput))
+      ? Math.max(0, Math.min(300, Math.round(Number(orderEtaInput))))
+      : 0;
     try {
       setUpdatingOrderId(order.id);
+      await ensureVerifiedAdminSession();
       await updateDoc(doc(db, 'orders', order.id), {
-        estimatedTime: Math.max(0, Math.min(300, Number(orderEtaInput) || 0)),
+        estimatedTime: clampedEta,
         updatedAt: new Date().toISOString(),
       });
       showToast({
         type: 'success',
         title: 'Order ETA Updated',
-        message: `Estimated time updated to ${orderEtaInput} mins.`,
+        message: `Estimated time updated to ${clampedEta} mins.`,
       });
     } catch (err) {
       showToast({
@@ -221,9 +251,10 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleConfirmDeleteOrder = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || authLoading || !isAdmin) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'orders', deleteTarget.id));
       if (selectedOrder?.id === deleteTarget.id) setSelectedOrder(null);
       showToast({
@@ -315,10 +346,13 @@ export const AdminOrders: React.FC = () => {
             <span className="text-zinc-500">Est. Prep:</span>
             <input
               type="number"
+              min={0}
+              max={300}
+              disabled={authLoading || !isAdmin}
               value={prepTimeInput}
               onChange={(e) => setPrepTimeInput(Number(e.target.value))}
               onBlur={handleSavePrepTime}
-              className="w-12 px-1 text-center font-bold bg-transparent border-b border-zinc-300 dark:border-zinc-700"
+              className="w-12 px-1 text-center font-bold bg-transparent border-b border-zinc-300 dark:border-zinc-700 disabled:opacity-50"
             />
             <span className="text-zinc-400">min</span>
           </div>
@@ -721,6 +755,7 @@ export const AdminOrders: React.FC = () => {
             )}
             <input
               type="text"
+              maxLength={300}
               value={cancelReason}
               onChange={(e) => setCancelReason(e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-950 dark:text-zinc-100"
@@ -736,7 +771,7 @@ export const AdminOrders: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={cancelling}
+                disabled={cancelling || authLoading || !isAdmin}
                 onClick={handleCancelOrder}
                 className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold text-xs disabled:opacity-50"
               >

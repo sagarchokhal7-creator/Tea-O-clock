@@ -1,16 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
-import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
 import { GalleryItem } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { ImageInput } from '../../components/admin/ImageInput';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { SmartImage } from '../../components/common/SmartImage';
-import { normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
+import { isWebpageShareLink, normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
 import { sanitizeImageUrl } from '../../lib/urlSafety';
 import { Plus, Trash2, Edit2, Image as ImageIcon, X } from 'lucide-react';
 
 export const AdminGallery: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,6 +39,9 @@ export const AdminGallery: React.FC = () => {
       },
       (error) => {
         setLoading(false);
+        if (import.meta.env.DEV) {
+          console.error('[AdminGallery] Failed to load gallery:', error);
+        }
         showToast({
           type: 'error',
           title: 'Failed to load gallery',
@@ -44,9 +54,22 @@ export const AdminGallery: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving || authLoading) return;
     setFormError('');
 
-    const imageUrl = sanitizeImageUrl(normalizeImageUrl(editingItem?.imageUrl) || '');
+    const rawUrl = editingItem?.imageUrl?.trim() || '';
+    if (!rawUrl) {
+      setFormError('Please provide an image link for this gallery photo.');
+      return;
+    }
+    if (isWebpageShareLink(rawUrl)) {
+      setFormError(
+        'That looks like a webpage link rather than a direct image file. Please paste the Direct Link URL.'
+      );
+      return;
+    }
+
+    const imageUrl = sanitizeImageUrl(normalizeImageUrl(rawUrl) || '');
     const caption = (editingItem?.caption?.trim() || '').slice(0, 200);
 
     if (!imageUrl) {
@@ -58,18 +81,22 @@ export const AdminGallery: React.FC = () => {
       return;
     }
 
+    const parsedOrder = Number(editingItem?.sortOrder ?? items.length + 1);
+    const sortOrder = Math.min(10000, Math.max(0, Math.round(Number.isFinite(parsedOrder) ? parsedOrder : items.length + 1)));
+
     const id = editingItem?.id || `gal-${Date.now()}`;
     const payload: GalleryItem = stripUndefined({
       id,
       imageUrl,
       caption,
       category: editingItem?.category || 'ambience',
-      sortOrder: Number(editingItem?.sortOrder ?? items.length + 1),
+      sortOrder,
       createdAt: editingItem?.createdAt || new Date().toISOString(),
     });
 
     try {
       setSaving(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'gallery', id), payload);
       showToast({
         type: 'success',
@@ -86,9 +113,10 @@ export const AdminGallery: React.FC = () => {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting || authLoading) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'gallery', deleteTarget.id));
       showToast({ type: 'info', title: 'Photo deleted' });
       setDeleteTarget(null);
@@ -116,6 +144,8 @@ export const AdminGallery: React.FC = () => {
         </div>
 
         <button
+          type="button"
+          disabled={authLoading || !isAdmin}
           onClick={() => {
             setFormError('');
             setEditingItem({
@@ -125,7 +155,7 @@ export const AdminGallery: React.FC = () => {
               sortOrder: items.length + 1,
             });
           }}
-          className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 shadow"
+          className="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 shadow disabled:opacity-50"
         >
           <Plus className="w-4 h-4" />
           <span>Add Photo</span>
@@ -167,18 +197,22 @@ export const AdminGallery: React.FC = () => {
               <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent p-3 flex flex-col justify-between">
                 <div className="self-end flex items-center gap-1">
                   <button
+                    type="button"
+                    disabled={authLoading || !isAdmin}
                     onClick={() => {
                       setFormError('');
                       setEditingItem(item);
                     }}
-                    className="p-1.5 rounded bg-black/50 text-white hover:bg-red-600 transition-colors"
+                    className="p-1.5 rounded bg-black/50 text-white hover:bg-red-600 transition-colors disabled:opacity-50"
                     title="Edit photo"
                   >
                     <Edit2 className="w-3 h-3" />
                   </button>
                   <button
+                    type="button"
+                    disabled={authLoading || !isAdmin}
                     onClick={() => setDeleteTarget(item)}
-                    className="p-1.5 rounded bg-black/50 text-white hover:bg-red-600 transition-colors"
+                    className="p-1.5 rounded bg-black/50 text-white hover:bg-red-600 transition-colors disabled:opacity-50"
                     title="Delete photo"
                   >
                     <Trash2 className="w-3 h-3" />
@@ -233,6 +267,7 @@ export const AdminGallery: React.FC = () => {
                 <label className="font-bold block mb-1">Caption / Description:</label>
                 <input
                   type="text"
+                  maxLength={200}
                   placeholder="e.g. Sunset view from our second-floor balcony"
                   value={editingItem.caption || ''}
                   onChange={(e) => setEditingItem({ ...editingItem, caption: e.target.value })}
@@ -266,6 +301,7 @@ export const AdminGallery: React.FC = () => {
                   <input
                     type="number"
                     min={0}
+                    max={10000}
                     value={editingItem.sortOrder ?? 1}
                     onChange={(e) =>
                       setEditingItem({ ...editingItem, sortOrder: Number(e.target.value) })
@@ -286,7 +322,7 @@ export const AdminGallery: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || authLoading || !isAdmin}
                   className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : 'Save Photo'}

@@ -8,6 +8,7 @@ import { MobileBottomBar } from './MobileBottomBar';
 import { CartDrawer } from './CartDrawer';
 import { CookieConsent } from './CookieConsent';
 import { SmartImage } from './SmartImage';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Phone, MessageCircle, MapPin, Wrench, ShieldCheck, WifiOff } from 'lucide-react';
 
 export const PublicLayout: React.FC = () => {
@@ -42,7 +43,7 @@ export const PublicLayout: React.FC = () => {
                 src={settings.logoUrl}
                 fallback="/assets/aistudio/IMG_6191.JPG_cea060d1.jpeg"
                 alt={settings.brandName}
-                className="h-20 w-28 object-contain rounded-2xl bg-white p-1.5 border border-zinc-200/80"
+                className="h-24 w-auto max-w-[240px] object-contain rounded-2xl bg-white border border-zinc-200/80"
               />
             </div>
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-900/50 text-xs font-bold uppercase tracking-wider">
@@ -127,7 +128,9 @@ export const PublicLayout: React.FC = () => {
       )}
 
       <main className="flex-1 min-w-0">
-        <Outlet />
+        <ErrorBoundary scopeLabel="Page">
+          <Outlet />
+        </ErrorBoundary>
       </main>
       <Footer />
       <MobileBottomBar />

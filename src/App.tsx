@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { Suspense, lazy, useLayoutEffect } from 'react';
+import React, { Suspense, useLayoutEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { SiteSettingsProvider } from './context/SiteSettingsContext';
@@ -13,40 +13,42 @@ import { CartProvider } from './context/CartContext';
 
 import { PublicLayout } from './components/common/PublicLayout';
 import { TeaSteamAnimation } from './components/common/TeaSteamAnimation';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { lazyWithRetry } from './lib/lazyWithRetry';
 import { HomePage } from './pages/HomePage';
+import { ProfilePage } from './pages/ProfilePage';
 import { useDocumentMeta } from './hooks/useDocumentMeta';
 import { useSiteSettings } from './context/SiteSettingsContext';
 
-// Lazy-loaded secondary public routes for smaller initial JS bundle
-const MenuPage = lazy(() => import('./pages/MenuPage').then((m) => ({ default: m.MenuPage })));
-const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })));
-const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
-const OrdersPage = lazy(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
-const AboutPage = lazy(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
-const ReviewsPage = lazy(() => import('./pages/ReviewsPage').then((m) => ({ default: m.ReviewsPage })));
-const ContactPage = lazy(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
-const OffersPage = lazy(() => import('./pages/OffersPage').then((m) => ({ default: m.OffersPage })));
-const FaqPage = lazy(() => import('./pages/FaqPage').then((m) => ({ default: m.FaqPage })));
-const PrivacyPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.PrivacyPage })));
-const TermsPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.TermsPage })));
-const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
-const ProfilePage = lazy(() => import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
-const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+// Lazy-loaded secondary public routes with automatic retry on transient fetch errors
+const MenuPage = lazyWithRetry(() => import('./pages/MenuPage').then((m) => ({ default: m.MenuPage })));
+const CartPage = lazyWithRetry(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })));
+const CheckoutPage = lazyWithRetry(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
+const OrdersPage = lazyWithRetry(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const AboutPage = lazyWithRetry(() => import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })));
+const ReviewsPage = lazyWithRetry(() => import('./pages/ReviewsPage').then((m) => ({ default: m.ReviewsPage })));
+const ContactPage = lazyWithRetry(() => import('./pages/ContactPage').then((m) => ({ default: m.ContactPage })));
+const OffersPage = lazyWithRetry(() => import('./pages/OffersPage').then((m) => ({ default: m.OffersPage })));
+const FaqPage = lazyWithRetry(() => import('./pages/FaqPage').then((m) => ({ default: m.FaqPage })));
+const PrivacyPage = lazyWithRetry(() => import('./pages/LegalPage').then((m) => ({ default: m.PrivacyPage })));
+const TermsPage = lazyWithRetry(() => import('./pages/LegalPage').then((m) => ({ default: m.TermsPage })));
+const LoginPage = lazyWithRetry(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 
-// Lazy-loaded Admin CMS bundle
-const AdminLayout = lazy(() => import('./pages/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })));
-const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
-const AdminOrders = lazy(() => import('./pages/admin/AdminOrders').then((m) => ({ default: m.AdminOrders })));
-const AdminMenu = lazy(() => import('./pages/admin/AdminMenu').then((m) => ({ default: m.AdminMenu })));
-const AdminContent = lazy(() => import('./pages/admin/AdminContent').then((m) => ({ default: m.AdminContent })));
-const AdminSettings = lazy(() => import('./pages/admin/AdminSettings').then((m) => ({ default: m.AdminSettings })));
-const AdminSocial = lazy(() => import('./pages/admin/AdminSocial').then((m) => ({ default: m.AdminSocial })));
-const AdminGallery = lazy(() => import('./pages/admin/AdminGallery').then((m) => ({ default: m.AdminGallery })));
-const AdminReviews = lazy(() => import('./pages/admin/AdminReviews').then((m) => ({ default: m.AdminReviews })));
-const AdminMessages = lazy(() => import('./pages/admin/AdminMessages').then((m) => ({ default: m.AdminMessages })));
-const AdminCoupons = lazy(() => import('./pages/admin/AdminCoupons').then((m) => ({ default: m.AdminCoupons })));
-const AdminFaqs = lazy(() => import('./pages/admin/AdminFaqs').then((m) => ({ default: m.AdminFaqs })));
-const AdminCustomers = lazy(() => import('./pages/admin/AdminCustomers').then((m) => ({ default: m.AdminCustomers })));
+// Lazy-loaded Admin CMS bundle with automatic retry
+const AdminLayout = lazyWithRetry(() => import('./pages/admin/AdminLayout').then((m) => ({ default: m.AdminLayout })));
+const AdminDashboard = lazyWithRetry(() => import('./pages/admin/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const AdminOrders = lazyWithRetry(() => import('./pages/admin/AdminOrders').then((m) => ({ default: m.AdminOrders })));
+const AdminMenu = lazyWithRetry(() => import('./pages/admin/AdminMenu').then((m) => ({ default: m.AdminMenu })));
+const AdminContent = lazyWithRetry(() => import('./pages/admin/AdminContent').then((m) => ({ default: m.AdminContent })));
+const AdminSettings = lazyWithRetry(() => import('./pages/admin/AdminSettings').then((m) => ({ default: m.AdminSettings })));
+const AdminSocial = lazyWithRetry(() => import('./pages/admin/AdminSocial').then((m) => ({ default: m.AdminSocial })));
+const AdminGallery = lazyWithRetry(() => import('./pages/admin/AdminGallery').then((m) => ({ default: m.AdminGallery })));
+const AdminReviews = lazyWithRetry(() => import('./pages/admin/AdminReviews').then((m) => ({ default: m.AdminReviews })));
+const AdminMessages = lazyWithRetry(() => import('./pages/admin/AdminMessages').then((m) => ({ default: m.AdminMessages })));
+const AdminCoupons = lazyWithRetry(() => import('./pages/admin/AdminCoupons').then((m) => ({ default: m.AdminCoupons })));
+const AdminFaqs = lazyWithRetry(() => import('./pages/admin/AdminFaqs').then((m) => ({ default: m.AdminFaqs })));
+const AdminCustomers = lazyWithRetry(() => import('./pages/admin/AdminCustomers').then((m) => ({ default: m.AdminCustomers })));
 
 const RouteFallback: React.FC = () => (
   <div className="min-h-[60vh] flex items-center justify-center">
@@ -62,7 +64,32 @@ const ScrollToTop: React.FC = () => {
       window.scrollTo(0, 0);
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
+      return;
     }
+
+    const targetId = decodeURIComponent(hash.slice(1));
+    if (!targetId) return;
+
+    const scrollToTarget = () => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return true;
+      }
+      return false;
+    };
+
+    if (scrollToTarget()) return;
+
+    let attempts = 0;
+    const interval = window.setInterval(() => {
+      attempts += 1;
+      if (scrollToTarget() || attempts >= 25) {
+        window.clearInterval(interval);
+      }
+    }, 60);
+
+    return () => window.clearInterval(interval);
   }, [pathname, search, hash]);
 
   return null;
@@ -84,8 +111,9 @@ export default function App() {
         <AuthProvider>
           <ToastProvider>
             <CartProvider>
-              <Suspense fallback={<RouteFallback />}>
-                <Routes>
+              <ErrorBoundary scopeLabel="Application">
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
                   {/* Public Website Routes */}
                   <Route element={<PublicLayout />}>
                     <Route path="/" element={<HomePage />} />
@@ -121,8 +149,9 @@ export default function App() {
                     <Route path="faqs" element={<AdminFaqs />} />
                     <Route path="customers" element={<AdminCustomers />} />
                   </Route>
-                </Routes>
-              </Suspense>
+                  </Routes>
+                </Suspense>
+              </ErrorBoundary>
             </CartProvider>
           </ToastProvider>
         </AuthProvider>

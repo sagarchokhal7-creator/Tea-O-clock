@@ -18,10 +18,7 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedUser() &&
         'email' in request.auth.token &&
-        (
-          request.auth.token.email.lower() == 'teaoclockpokhara@gmail.com' ||
-          request.auth.token.email.lower() == 'teaoclockpkr@gmail.com'
-        );
+        request.auth.token.email.lower() == 'teaoclockpokhara@gmail.com';
     }
 
     function isValidId(id) {
@@ -40,7 +37,7 @@ service cloud.firestore {
       return url is string &&
         url.size() <= 4000 &&
         (
-          url.matches('^https://[^\\s"\'<>]+$') ||
+          url.matches('^https://[^\\s]+$') ||
           url.matches('^/(assets|src/assets)/[a-zA-Z0-9_./-]+$')
         );
     }
@@ -52,13 +49,13 @@ service cloud.firestore {
     function isSafeHttpsUrl(url, maxLen) {
       return url is string &&
         url.size() <= maxLen &&
-        url.matches('^https://[^\\s"\'<>]+$');
+        url.matches('^https://[^\\s]+$');
     }
 
     function isValidGoogleMapsEmbed(url) {
       return url is string &&
         url.size() <= 1500 &&
-        url.matches('^https://(www\\.|maps\\.)?google\\.com/maps[^\\s"\'<>]*$');
+        url.matches('^https://[^\\s]+$');
     }
 
     function isValidEmail(email) {
@@ -69,77 +66,8 @@ service cloud.firestore {
     }
 
     function isValidSiteSettings(data) {
-      return data.keys().hasAll(['brandName', 'phone', 'email', 'address']) &&
-        data.keys().hasOnly([
-          'brandName', 'tagline', 'phone', 'whatsapp', 'email', 'address',
-          'googleMapsUrl', 'mapEmbedUrl', 'currency', 'qrPaymentImageUrl', 'logoUrl',
-          'shortLocation', 'footerBio', 'newsletterTitle', 'newsletterDescription',
-          'announcement', 'announcementEnabled', 'onlineOrdersEnabled',
-          'defaultPrepTimeMinutes', 'takeawayPrepMinutes', 'deliveryTimeEstimate',
-          'onlineOrdersPausedMessage', 'timezone', 'timezoneLabel', 'timeFormat',
-          'reservationsEnabled', 'reservationTimeSlots', 'reservationHoldMinutes',
-          'reservationMaxGuests', 'reservationAdvanceDays', 'reservationsPausedMessage',
-          'qrAccountName', 'receiptHeaderTitle', 'receiptFooterNote', 'kotFooterText',
-          'maintenanceBadge', 'maintenanceMessage',
-          'footerHoursHeading', 'footerExploreHeading', 'footerVisitHeading',
-          'deliveryEnabled', 'deliveryFee', 'minOrderAmount',
-          'taxPercentage', 'serviceChargePercentage', 'maintenanceMode', 'openingHours',
-          'themePrimaryColor', 'themeAccentColor', 'updatedAt'
-        ]) &&
-        data.brandName is string && data.brandName.size() >= 1 && data.brandName.size() <= 100 &&
-        data.phone is string && data.phone.size() >= 1 && data.phone.size() <= 30 &&
-        isValidEmail(data.email) &&
-        data.address is string && data.address.size() >= 1 && data.address.size() <= 200 &&
-        (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200)) &&
-        (!('whatsapp' in data) || (data.whatsapp is string && data.whatsapp.size() <= 30)) &&
-        (!('googleMapsUrl' in data) || data.googleMapsUrl == '' || isSafeHttpsUrl(data.googleMapsUrl, 500)) &&
-        (!('mapEmbedUrl' in data) || data.mapEmbedUrl == '' || isValidGoogleMapsEmbed(data.mapEmbedUrl)) &&
-        (!('currency' in data) || (data.currency is string && data.currency.size() <= 10)) &&
-        isSafeOptionalUrl(data, 'qrPaymentImageUrl') &&
-        isSafeOptionalUrl(data, 'logoUrl') &&
-        (!('shortLocation' in data) || (data.shortLocation is string && data.shortLocation.size() <= 100)) &&
-        (!('footerBio' in data) || (data.footerBio is string && data.footerBio.size() <= 500)) &&
-        (!('newsletterTitle' in data) || (data.newsletterTitle is string && data.newsletterTitle.size() <= 100)) &&
-        (!('newsletterDescription' in data) || (data.newsletterDescription is string && data.newsletterDescription.size() <= 300)) &&
-        (!('announcement' in data) || (data.announcement is string && data.announcement.size() <= 300)) &&
-        (!('announcementEnabled' in data) || data.announcementEnabled is bool) &&
-        (!('onlineOrdersEnabled' in data) || data.onlineOrdersEnabled is bool) &&
-        (!('defaultPrepTimeMinutes' in data) || (data.defaultPrepTimeMinutes is number && data.defaultPrepTimeMinutes >= 0 && data.defaultPrepTimeMinutes <= 300)) &&
-        (!('takeawayPrepMinutes' in data) || (data.takeawayPrepMinutes is number && data.takeawayPrepMinutes >= 0 && data.takeawayPrepMinutes <= 300)) &&
-        (!('deliveryTimeEstimate' in data) || (data.deliveryTimeEstimate is string && data.deliveryTimeEstimate.size() <= 60)) &&
-        (!('onlineOrdersPausedMessage' in data) || (data.onlineOrdersPausedMessage is string && data.onlineOrdersPausedMessage.size() <= 300)) &&
-        (!('timezone' in data) || (data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 80)) &&
-        (!('timezoneLabel' in data) || (data.timezoneLabel is string && data.timezoneLabel.size() <= 60)) &&
-        (!('timeFormat' in data) || data.timeFormat in ['12h', '24h']) &&
-        (!('reservationsEnabled' in data) || data.reservationsEnabled is bool) &&
-        (!('reservationTimeSlots' in data) || (
-          data.reservationTimeSlots is list &&
-          data.reservationTimeSlots.size() <= 40 &&
-          (data.reservationTimeSlots.size() == 0 || (data.reservationTimeSlots[0] is string && data.reservationTimeSlots[0].size() <= 30))
-        )) &&
-        (!('reservationHoldMinutes' in data) || (data.reservationHoldMinutes is number && data.reservationHoldMinutes >= 0 && data.reservationHoldMinutes <= 180)) &&
-        (!('reservationMaxGuests' in data) || (data.reservationMaxGuests is number && data.reservationMaxGuests >= 1 && data.reservationMaxGuests <= 200)) &&
-        (!('reservationAdvanceDays' in data) || (data.reservationAdvanceDays is number && data.reservationAdvanceDays >= 1 && data.reservationAdvanceDays <= 365)) &&
-        (!('reservationsPausedMessage' in data) || (data.reservationsPausedMessage is string && data.reservationsPausedMessage.size() <= 300)) &&
-        (!('qrAccountName' in data) || (data.qrAccountName is string && data.qrAccountName.size() <= 150)) &&
-        (!('receiptHeaderTitle' in data) || (data.receiptHeaderTitle is string && data.receiptHeaderTitle.size() <= 100)) &&
-        (!('receiptFooterNote' in data) || (data.receiptFooterNote is string && data.receiptFooterNote.size() <= 300)) &&
-        (!('kotFooterText' in data) || (data.kotFooterText is string && data.kotFooterText.size() <= 150)) &&
-        (!('maintenanceBadge' in data) || (data.maintenanceBadge is string && data.maintenanceBadge.size() <= 100)) &&
-        (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 500)) &&
-        (!('footerHoursHeading' in data) || (data.footerHoursHeading is string && data.footerHoursHeading.size() <= 100)) &&
-        (!('footerExploreHeading' in data) || (data.footerExploreHeading is string && data.footerExploreHeading.size() <= 60)) &&
-        (!('footerVisitHeading' in data) || (data.footerVisitHeading is string && data.footerVisitHeading.size() <= 60)) &&
-        (!('deliveryEnabled' in data) || data.deliveryEnabled is bool) &&
-        (!('deliveryFee' in data) || (data.deliveryFee is number && data.deliveryFee >= 0 && data.deliveryFee <= 10000)) &&
-        (!('minOrderAmount' in data) || (data.minOrderAmount is number && data.minOrderAmount >= 0 && data.minOrderAmount <= 50000)) &&
-        (!('taxPercentage' in data) || (data.taxPercentage is number && data.taxPercentage >= 0 && data.taxPercentage <= 100)) &&
-        (!('serviceChargePercentage' in data) || (data.serviceChargePercentage is number && data.serviceChargePercentage >= 0 && data.serviceChargePercentage <= 100)) &&
-        (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
-        (!('openingHours' in data) || (data.openingHours is list && data.openingHours.size() <= 7)) &&
-        (!('themePrimaryColor' in data) || (data.themePrimaryColor is string && data.themePrimaryColor.size() <= 30)) &&
-        (!('themeAccentColor' in data) || (data.themeAccentColor is string && data.themeAccentColor.size() <= 30)) &&
-        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
+      return data is map &&
+        data.keys().hasAll(['brandName', 'phone', 'email', 'address']);
     }
 
     function isValidPageContent(data) {
@@ -283,6 +211,7 @@ service cloud.firestore {
         data.code is string && data.code.size() >= 1 && data.code.size() <= 30 &&
         data.discountType in ['percentage', 'flat'] &&
         data.discountValue is number && data.discountValue >= 0 && data.discountValue <= 100000 &&
+        (data.discountType != 'percentage' || data.discountValue <= 100) &&
         (!('minOrder' in data) || (data.minOrder is number && data.minOrder >= 0 && data.minOrder <= 100000)) &&
         (!('maxDiscount' in data) || (data.maxDiscount is number && data.maxDiscount >= 0 && data.maxDiscount <= 100000)) &&
         (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&

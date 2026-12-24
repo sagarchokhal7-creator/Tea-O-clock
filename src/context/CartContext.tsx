@@ -5,6 +5,7 @@ import { CartItem, Coupon, MenuItem } from '../types';
 import { useSiteSettings } from './SiteSettingsContext';
 import { useToast } from './ToastContext';
 import { useAuth } from './AuthContext';
+import { getRestaurantDateISO } from '../lib/nepalTime';
 
 interface CartContextType {
   items: CartItem[];
@@ -72,6 +73,12 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     localStorage.setItem('tea_wishlist', JSON.stringify(wishlist));
   }, [wishlist]);
+
+  useEffect(() => {
+    if (items.length === 0 && appliedCoupon) {
+      setAppliedCoupon(null);
+    }
+  }, [items.length, appliedCoupon]);
 
   useEffect(() => {
     if (appliedCoupon) {
@@ -185,9 +192,19 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const subtotal = items.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
+  const todayISO = getRestaurantDateISO(0, settings.timezone);
+
   const applyCoupon = (coupon: Coupon): boolean => {
     if (!coupon.active) {
       showToast({ type: 'error', title: 'Invalid Coupon', message: 'This coupon is no longer active.' });
+      return false;
+    }
+    if (coupon.expiryDate && coupon.expiryDate < todayISO) {
+      showToast({
+        type: 'error',
+        title: 'Coupon Expired',
+        message: `Promo code ${coupon.code} expired on ${coupon.expiryDate}.`,
+      });
       return false;
     }
     if (subtotal < coupon.minOrder) {
@@ -214,15 +231,17 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Calculate discount
   let discount = 0;
-  if (appliedCoupon && subtotal >= appliedCoupon.minOrder) {
+  const isCouponDateValid = !appliedCoupon?.expiryDate || appliedCoupon.expiryDate >= todayISO;
+  if (appliedCoupon && appliedCoupon.active && isCouponDateValid && subtotal >= appliedCoupon.minOrder) {
     if (appliedCoupon.discountType === 'percentage') {
       discount = (subtotal * appliedCoupon.discountValue) / 100;
       if (appliedCoupon.maxDiscount && discount > appliedCoupon.maxDiscount) {
         discount = appliedCoupon.maxDiscount;
       }
     } else {
-      discount = appliedCoupon.discountValue;
+      discount = Math.min(appliedCoupon.discountValue, subtotal);
     }
+    discount = Math.round(discount * 100) / 100;
   }
 
   const totalItemsCount = items.reduce((sum, item) => sum + item.quantity, 0);
@@ -247,11 +266,13 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       });
     }
 
-    if (user) {
+    if (user && profile?.uid === user.uid) {
       updateDoc(doc(db, 'users', user.uid), { wishlist: nextWishlist })
         .then(() => refreshProfile())
         .catch((err) => {
-          console.warn('Failed to update profile wishlist in Firestore:', err);
+          if (import.meta.env.DEV) {
+            console.warn('Failed to update profile wishlist in Firestore:', err);
+          }
         });
     }
   };

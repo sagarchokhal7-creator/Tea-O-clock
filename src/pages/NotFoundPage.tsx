@@ -14,7 +14,7 @@ export const NotFoundPage: React.FC = () => {
           src={settings.logoUrl}
           fallback="/assets/aistudio/IMG_6191.JPG_cea060d1.jpeg"
           alt={settings.brandName || "Tea O'Clock"}
-          className="h-16 w-24 object-contain mx-auto rounded-xl bg-white p-1.5 border border-zinc-200 shadow-sm"
+          className="h-20 w-auto max-w-[220px] object-contain mx-auto rounded-xl bg-white border border-zinc-200 shadow-sm"
         />
 
         <div className="space-y-2">

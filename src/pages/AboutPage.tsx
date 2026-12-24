@@ -50,7 +50,10 @@ export const AboutPage: React.FC = () => {
         setGallery(source.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
         setGalleryLoading(false);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[AboutPage] Failed to load gallery:', error);
+        }
         setGallery([]);
         setGalleryLoading(false);
       }
@@ -348,7 +351,7 @@ export const AboutPage: React.FC = () => {
           </div>
 
           {/* Interactive Category Filter Controls */}
-          <div className="flex items-center justify-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <div className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-1 no-scrollbar">
             {galleryCategories.map((cat) => (
               <button
                 key={cat.id}

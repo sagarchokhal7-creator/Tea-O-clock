@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { collection, doc, limit, onSnapshot, query, setDoc, where, writeBatch } from 'firebase/firestore';
 import { Coupon, SiteSettings, SocialLink } from '../types';
 import {
@@ -13,14 +13,22 @@ import {
   DEFAULT_FAQS,
 } from '../lib/seedData';
 import {
+  getRestaurantDateISO,
   isRestaurantOpenNow,
   setActiveCurrency,
   setActiveTimeConfig,
 } from '../lib/nepalTime';
-import { db, handleFirestoreError, OperationType, stripUndefined } from '../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  handleFirestoreError,
+  OperationType,
+  stripUndefined,
+} from '../lib/firebase';
 import { normalizeImageUrl } from '../lib/restaurantImages';
 
 import {
+  isValidEmail,
   sanitizeExternalUrl,
   sanitizeGoogleMapsEmbedUrl,
   sanitizeImageUrl,
@@ -96,7 +104,9 @@ const sanitizeSiteSettings = (raw: Partial<SiteSettings>): SiteSettings => {
     tagline: safeString(merged.tagline, DEFAULT_SITE_SETTINGS.tagline, 200),
     phone: safeNonEmptyString(merged.phone, DEFAULT_SITE_SETTINGS.phone, 30),
     whatsapp: safeString(merged.whatsapp, DEFAULT_SITE_SETTINGS.whatsapp, 30),
-    email: safeNonEmptyString(merged.email, DEFAULT_SITE_SETTINGS.email, 100),
+    email: isValidEmail(merged.email)
+      ? merged.email.trim().slice(0, 100)
+      : DEFAULT_SITE_SETTINGS.email,
     address: safeNonEmptyString(merged.address, DEFAULT_SITE_SETTINGS.address, 200),
     googleMapsUrl: sanitizeExternalUrl(
       merged.googleMapsUrl,
@@ -195,8 +205,8 @@ const sanitizeSiteSettings = (raw: Partial<SiteSettings>): SiteSettings => {
     deliveryEnabled: Boolean(merged.deliveryEnabled),
     deliveryFee: clampNumber(merged.deliveryFee, 100, 0, 10000),
     minOrderAmount: clampNumber(merged.minOrderAmount, 400, 0, 50000),
-    taxPercentage: clampNumber(merged.taxPercentage, 13, 0, 100),
-    serviceChargePercentage: clampNumber(merged.serviceChargePercentage, 10, 0, 100),
+    taxPercentage: 0,
+    serviceChargePercentage: 0,
     maintenanceMode: Boolean(merged.maintenanceMode),
     openingHours: hours,
     themePrimaryColor: safeString(
@@ -213,10 +223,110 @@ const sanitizeSiteSettings = (raw: Partial<SiteSettings>): SiteSettings => {
   };
 };
 
+const ALLOWED_SITE_SETTINGS_KEYS = new Set<string>([
+  'brandName',
+  'tagline',
+  'phone',
+  'whatsapp',
+  'email',
+  'address',
+  'googleMapsUrl',
+  'mapEmbedUrl',
+  'currency',
+  'qrPaymentImageUrl',
+  'logoUrl',
+  'shortLocation',
+  'footerBio',
+  'newsletterTitle',
+  'newsletterDescription',
+  'announcement',
+  'announcementEnabled',
+  'onlineOrdersEnabled',
+  'defaultPrepTimeMinutes',
+  'takeawayPrepMinutes',
+  'deliveryTimeEstimate',
+  'onlineOrdersPausedMessage',
+  'timezone',
+  'timezoneLabel',
+  'timeFormat',
+  'reservationsEnabled',
+  'reservationTimeSlots',
+  'reservationHoldMinutes',
+  'reservationMaxGuests',
+  'reservationAdvanceDays',
+  'reservationsPausedMessage',
+  'qrAccountName',
+  'receiptHeaderTitle',
+  'receiptFooterNote',
+  'kotFooterText',
+  'maintenanceBadge',
+  'maintenanceMessage',
+  'footerHoursHeading',
+  'footerExploreHeading',
+  'footerVisitHeading',
+  'deliveryEnabled',
+  'deliveryFee',
+  'minOrderAmount',
+  'taxPercentage',
+  'serviceChargePercentage',
+  'maintenanceMode',
+  'openingHours',
+  'themePrimaryColor',
+  'themeAccentColor',
+  'updatedAt',
+]);
+
+const SAFE_RULE_URL_REGEX = /^(https:\/\/.+|\/(assets|src\/assets)\/.+)$/;
+const SAFE_RULE_HTTPS_REGEX = /^https:\/\/.+$/;
+const SAFE_RULE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export const validateSiteSettingsForRules = (data: SiteSettings): string | null => {
+  const keys = Object.keys(data);
+  for (const key of keys) {
+    if (!ALLOWED_SITE_SETTINGS_KEYS.has(key)) {
+      return `Unexpected field "${key}" is not allowed in siteSettings.`;
+    }
+  }
+  if (!data.brandName || data.brandName.length > 150) {
+    return 'Brand Name must be between 1 and 150 characters.';
+  }
+  if (!data.phone || data.phone.length > 40) {
+    return 'Phone must be between 1 and 40 characters.';
+  }
+  if (!data.email || data.email.length < 5 || data.email.length > 120 || !SAFE_RULE_EMAIL_REGEX.test(data.email)) {
+    return 'Contact Email is invalid.';
+  }
+  if (!data.address || data.address.length > 300) {
+    return 'Address must be between 1 and 300 characters.';
+  }
+  if (data.googleMapsUrl && (data.googleMapsUrl.length > 1000 || !SAFE_RULE_HTTPS_REGEX.test(data.googleMapsUrl))) {
+    return 'Google Maps Direct Link must be an https:// URL (max 1000 characters).';
+  }
+  if (data.mapEmbedUrl && (data.mapEmbedUrl.length > 2000 || !SAFE_RULE_HTTPS_REGEX.test(data.mapEmbedUrl))) {
+    return 'Google Maps Embed URL must be an https:// URL (max 2000 characters).';
+  }
+  if (data.qrPaymentImageUrl && (data.qrPaymentImageUrl.length > 4000 || !SAFE_RULE_URL_REGEX.test(data.qrPaymentImageUrl))) {
+    return 'Payment QR URL must be an https:// URL or /assets/ path (max 4000 characters).';
+  }
+  if (data.logoUrl && (data.logoUrl.length > 4000 || !SAFE_RULE_URL_REGEX.test(data.logoUrl))) {
+    return 'Logo URL must be an https:// URL or /assets/ path (max 4000 characters).';
+  }
+  if (data.timeFormat && data.timeFormat !== '12h' && data.timeFormat !== '24h') {
+    return 'Time Format must be 12h or 24h.';
+  }
+  if (Array.isArray(data.openingHours) && data.openingHours.length > 7) {
+    return 'Opening Hours can contain at most 7 days.';
+  }
+  if (Array.isArray(data.reservationTimeSlots) && data.reservationTimeSlots.length > 40) {
+    return 'Reservation time slots can have at most 40 entries.';
+  }
+  return null;
+};
+
 export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [settings, setSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
-  const [activeOffers, setActiveOffers] = useState<Coupon[]>([]);
+  const [rawActiveCoupons, setRawActiveCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('tea_theme');
@@ -284,11 +394,11 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
               DEFAULT_SITE_SETTINGS.mapEmbedUrl
             ),
             logoUrl: sanitizeImageUrl(
-              data.logoUrl,
+              normalizeImageUrl(data.logoUrl) || data.logoUrl,
               DEFAULT_SITE_SETTINGS.logoUrl || ''
             ),
             qrPaymentImageUrl: sanitizeImageUrl(
-              data.qrPaymentImageUrl,
+              normalizeImageUrl(data.qrPaymentImageUrl) || data.qrPaymentImageUrl,
               DEFAULT_SITE_SETTINGS.qrPaymentImageUrl
             ),
             openingHours:
@@ -299,6 +409,8 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
               Array.isArray(data.reservationTimeSlots) && data.reservationTimeSlots.length > 0
                 ? data.reservationTimeSlots
                 : DEFAULT_SITE_SETTINGS.reservationTimeSlots,
+            taxPercentage: 0,
+            serviceChargePercentage: 0,
           };
           setSettings(merged);
           setActiveCurrency(merged.currency);
@@ -309,7 +421,10 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
         }
         setLoading(false);
       },
-      () => {
+      (err) => {
+        if (import.meta.env.DEV) {
+          console.warn('Site settings listener error:', err);
+        }
         setLoading(false);
       }
     );
@@ -334,7 +449,12 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
           .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
         setSocialLinks(list);
       },
-      () => setSocialLinks([])
+      (err) => {
+        if (import.meta.env.DEV) {
+          console.warn('Social links listener error:', err);
+        }
+        setSocialLinks([]);
+      }
     );
 
     const unsubOffers = onSnapshot(
@@ -344,9 +464,14 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
           .map((d) => ({ ...(d.data() as Coupon), id: d.id }))
           .filter((c) => Boolean(c.active))
           .sort((a, b) => (a.code || '').localeCompare(b.code || ''));
-        setActiveOffers(list);
+        setRawActiveCoupons(list);
       },
-      () => setActiveOffers([])
+      (err) => {
+        if (import.meta.env.DEV) {
+          console.warn('Active offers listener error:', err);
+        }
+        setRawActiveCoupons([]);
+      }
     );
 
     return () => {
@@ -355,6 +480,11 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
       unsubOffers();
     };
   }, []);
+
+  const activeOffers = useMemo(() => {
+    const todayISO = getRestaurantDateISO(0, settings.timezone);
+    return rawActiveCoupons.filter((c) => !c.expiryDate || c.expiryDate >= todayISO);
+  }, [rawActiveCoupons, settings.timezone]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -396,6 +526,11 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
     );
     const path = 'siteSettings/main';
     try {
+      const validationError = validateSiteSettingsForRules(sanitized);
+      if (validationError) {
+        throw new Error(`Settings validation failed: ${validationError}`);
+      }
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'siteSettings', 'main'), sanitized);
       setSettings(sanitized);
       setActiveTimeConfig(sanitized.timezone, sanitized.timeFormat);
@@ -449,6 +584,7 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
     });
 
     try {
+      await ensureVerifiedAdminSession();
       await batch.commit();
       setSettings(DEFAULT_SITE_SETTINGS);
       setActiveTimeConfig(DEFAULT_SITE_SETTINGS.timezone, DEFAULT_SITE_SETTINGS.timeFormat);

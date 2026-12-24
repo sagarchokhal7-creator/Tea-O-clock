@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useToast } from '../context/ToastContext';
 import { SmartImage } from '../components/common/SmartImage';
-import { getReadableFirestoreError } from '../lib/firebase';
+import { ADMIN_EMAIL, getReadableFirestoreError } from '../lib/firebase';
 import {
   getRemainingCooldownSeconds,
   isSafeRedirectPath,
@@ -152,8 +152,7 @@ export const LoginPage: React.FC = () => {
           name.trim().slice(0, 100),
           phone.trim().slice(0, 30)
         );
-        const isAdminCandidate = result.email.toLowerCase() === 'teaoclockpokhara@gmail.com' ||
-          result.email.toLowerCase() === 'teaoclockpkr@gmail.com';
+        const isAdminCandidate = result.email.toLowerCase() === ADMIN_EMAIL;
         showToast({
           type: isAdminCandidate && !result.verified ? 'info' : 'success',
           title: 'Account Created!',
@@ -234,7 +233,7 @@ export const LoginPage: React.FC = () => {
             src={settings.logoUrl}
             fallback="/assets/aistudio/IMG_6191.JPG_cea060d1.jpeg"
             alt={settings.brandName || "Tea O'Clock"}
-            className="h-14 w-20 object-contain mx-auto rounded-xl bg-white p-1 border border-zinc-200/80"
+            className="h-20 w-auto max-w-[220px] object-contain mx-auto rounded-xl bg-white border border-zinc-200/80"
           />
           <h1 className="font-serif text-2xl sm:text-3xl font-bold text-zinc-950 dark:text-zinc-100">
             {mode === 'signin'

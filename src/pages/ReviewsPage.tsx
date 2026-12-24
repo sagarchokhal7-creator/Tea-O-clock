@@ -21,7 +21,7 @@ import { TableSkeleton } from '../components/common/SkeletonLoader';
 import { Review } from '../types';
 import { usePageContent } from '../hooks/usePageContent';
 import { SmartImage } from '../components/common/SmartImage';
-import { RESTAURANT_IMAGES, normalizeImageUrl } from '../lib/restaurantImages';
+import { RESTAURANT_IMAGES, isWebpageShareLink, normalizeImageUrl } from '../lib/restaurantImages';
 import {
   getRemainingCooldownSeconds,
   isValidImageUrl,
@@ -34,6 +34,8 @@ import {
   MessageSquare,
   LogIn,
   X,
+  CheckCircle2,
+  AlertCircle,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -55,6 +57,8 @@ export const ReviewsPage: React.FC = () => {
   const [photoUrl, setPhotoUrl] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
+  const [formError, setFormError] = useState('');
+  const [submittedNotice, setSubmittedNotice] = useState('');
 
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<Review | null>(null);
@@ -72,7 +76,10 @@ export const ReviewsPage: React.FC = () => {
         setApprovedReviews(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
         setLoading(false);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[ReviewsPage] Failed to load approved reviews:', error);
+        }
         setLoading(false);
       }
     );
@@ -89,7 +96,11 @@ export const ReviewsPage: React.FC = () => {
         (snap) => {
           setOwnReviews(snap.docs.map((d) => ({ ...(d.data() as Review), id: d.id })));
         },
-        () => {}
+        (error) => {
+          if (import.meta.env.DEV) {
+            console.warn('[ReviewsPage] Failed to load user reviews:', error);
+          }
+        }
       );
     } else {
       setOwnReviews([]);
@@ -130,6 +141,10 @@ export const ReviewsPage: React.FC = () => {
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setFormError('');
+    setSubmittedNotice('');
+
     if (!user) {
       showToast({
         type: 'error',
@@ -140,10 +155,12 @@ export const ReviewsPage: React.FC = () => {
     }
 
     if (!title.trim() || !comment.trim()) {
+      const msg = 'Please provide both a headline and your review comments.';
+      setFormError(msg);
       showToast({
         type: 'error',
         title: 'Missing Fields',
-        message: 'Please provide both title and comments.',
+        message: msg,
       });
       return;
     }
@@ -159,12 +176,22 @@ export const ReviewsPage: React.FC = () => {
     }
 
     const rawPhoto = photoUrl.trim();
+    if (rawPhoto && isWebpageShareLink(rawPhoto)) {
+      const msg =
+        'That looks like a webpage link rather than a direct image file. Please paste the Direct Link URL ending in .jpg or .png.';
+      setFormError(msg);
+      showToast({ type: 'error', title: 'Invalid Photo URL', message: msg });
+      return;
+    }
+
     const normalizedPhoto = rawPhoto ? normalizeImageUrl(rawPhoto) : '';
     if (rawPhoto && !isValidImageUrl(normalizedPhoto)) {
+      const msg = 'Please enter a valid HTTPS image URL (e.g. https://i.imgur.com/...).';
+      setFormError(msg);
       showToast({
         type: 'error',
         title: 'Invalid Photo URL',
-        message: 'Please enter a valid HTTPS image URL (e.g. https://i.imgur.com/...).',
+        message: msg,
       });
       return;
     }
@@ -175,6 +202,7 @@ export const ReviewsPage: React.FC = () => {
       const safeComment = comment.trim().slice(0, 2000);
       const safeUserPhoto =
         user.photoURL && isValidImageUrl(user.photoURL) ? user.photoURL : undefined;
+      const publishDirectly = Boolean(isAdmin && user.emailVerified);
 
       if (editingReviewId) {
         await updateDoc(doc(db, 'reviews', editingReviewId), {
@@ -183,6 +211,7 @@ export const ReviewsPage: React.FC = () => {
           comment: safeComment,
           photoUrl: normalizedPhoto || deleteField(),
         });
+        setSubmittedNotice('Your updated review has been saved.');
         showToast({
           type: 'success',
           title: 'Review Updated',
@@ -203,16 +232,21 @@ export const ReviewsPage: React.FC = () => {
           title: safeTitle,
           comment: safeComment,
           ...(normalizedPhoto ? { photoUrl: normalizedPhoto } : {}),
-          status: isAdmin ? 'approved' : 'pending',
+          status: publishDirectly ? 'approved' : 'pending',
           createdAt: new Date().toISOString(),
         });
 
         await addDoc(collection(db, 'reviews'), newReviewPayload);
         markClientCooldown('review_submit');
+        setSubmittedNotice(
+          publishDirectly
+            ? "Thank you! Your review has been published."
+            : "Thank you! Your review has been submitted and is awaiting approval."
+        );
         showToast({
           type: 'success',
-          title: isAdmin ? 'Review Published!' : 'Review Submitted for Approval!',
-          message: isAdmin
+          title: publishDirectly ? 'Review Published!' : 'Review Submitted for Approval!',
+          message: publishDirectly
             ? "Thank you for sharing your Tea O'Clock experience."
             : 'Thank you! Your review is visible to you now and awaiting manager approval.',
         });
@@ -223,10 +257,12 @@ export const ReviewsPage: React.FC = () => {
       setPhotoUrl('');
       setRating(5);
     } catch (error) {
+      const msg = getReadableFirestoreError(error);
+      setFormError(msg);
       showToast({
         type: 'error',
         title: 'Review Submission Failed',
-        message: getReadableFirestoreError(error),
+        message: msg,
       });
     } finally {
       setIsSubmitting(false);
@@ -491,19 +527,33 @@ export const ReviewsPage: React.FC = () => {
                 </Link>
               </div>
             ) : (
-              <form onSubmit={handleSubmitReview} className="space-y-4 text-xs">
+              <form onSubmit={handleSubmitReview} noValidate className="space-y-4 text-xs">
+                {submittedNotice && (
+                  <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/30 text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                    <span>{submittedNotice}</span>
+                  </div>
+                )}
+
+                {formError && (
+                  <div role="alert" className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-500/30 text-red-700 dark:text-red-300 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
                 {/* Star rating selector */}
                 <div>
                   <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
                     Your Rating:
                   </label>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((s) => (
                       <button
                         type="button"
                         key={s}
                         onClick={() => setRating(s)}
-                        className="p-1 hover:scale-110 transition-transform"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center hover:scale-110 transition-transform"
                         aria-label={`${s} Stars`}
                       >
                         <Star
@@ -515,7 +565,7 @@ export const ReviewsPage: React.FC = () => {
                         />
                       </button>
                     ))}
-                    <span className="ml-2 font-bold text-zinc-700 dark:text-zinc-300">
+                    <span className="ml-1 font-bold text-zinc-700 dark:text-zinc-300">
                       {rating} / 5 Stars
                     </span>
                   </div>

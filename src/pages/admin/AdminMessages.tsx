@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { collection, deleteDoc, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
-import { db, getReadableFirestoreError } from '../../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+} from '../../lib/firebase';
 import { Message, Subscriber } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { formatDateTimeInTimezone, getRestaurantDateISO } from '../../lib/nepalTime';
@@ -11,6 +16,7 @@ import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Mail, Phone, Trash2, CheckCircle2, Users, Download, Search } from 'lucide-react';
 
 export const AdminMessages: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const { settings } = useSiteSettings();
   const [activeTab, setActiveTab] = useState<'inbox' | 'subscribers'>('inbox');
@@ -19,6 +25,7 @@ export const AdminMessages: React.FC = () => {
   const [subscribers, setSubscribers] = useState<Subscriber[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingSubs, setLoadingSubs] = useState(true);
+  const [updatingMsgId, setUpdatingMsgId] = useState<string | null>(null);
 
   const [inboxFilter, setInboxFilter] = useState<'all' | 'unread' | 'read'>('all');
   const [subSearch, setSubSearch] = useState('');
@@ -42,6 +49,9 @@ export const AdminMessages: React.FC = () => {
       },
       (error) => {
         setLoading(false);
+        if (import.meta.env.DEV) {
+          console.error('[AdminMessages] Failed to load messages:', error);
+        }
         showToast({
           type: 'error',
           title: 'Failed to load messages',
@@ -62,8 +72,16 @@ export const AdminMessages: React.FC = () => {
         setSubscribers(list);
         setLoadingSubs(false);
       },
-      () => {
+      (error) => {
         setLoadingSubs(false);
+        if (import.meta.env.DEV) {
+          console.error('[AdminMessages] Failed to load subscribers:', error);
+        }
+        showToast({
+          type: 'error',
+          title: 'Failed to load subscribers',
+          message: getReadableFirestoreError(error),
+        });
       }
     );
 
@@ -74,7 +92,10 @@ export const AdminMessages: React.FC = () => {
   }, [showToast]);
 
   const handleToggleRead = async (msg: Message) => {
+    if (updatingMsgId || authLoading) return;
     try {
+      setUpdatingMsgId(msg.id);
+      await ensureVerifiedAdminSession();
       const next = !msg.isRead;
       await updateDoc(doc(db, 'messages', msg.id), { isRead: next });
       showToast({
@@ -87,13 +108,16 @@ export const AdminMessages: React.FC = () => {
         title: 'Update Failed',
         message: getReadableFirestoreError(error),
       });
+    } finally {
+      setUpdatingMsgId(null);
     }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting || authLoading) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'messages', deleteTarget.id));
       showToast({ type: 'info', title: 'Message deleted' });
       setDeleteTarget(null);
@@ -109,9 +133,10 @@ export const AdminMessages: React.FC = () => {
   };
 
   const handleConfirmDeleteSub = async () => {
-    if (!deleteSubTarget) return;
+    if (!deleteSubTarget || deleting || authLoading) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'subscribers', deleteSubTarget.id));
       showToast({ type: 'info', title: 'Subscriber removed' });
       setDeleteSubTarget(null);
@@ -267,8 +292,10 @@ export const AdminMessages: React.FC = () => {
                         : 'Recent'}
                     </span>
                     <button
+                      type="button"
+                      disabled={authLoading || !isAdmin || updatingMsgId === msg.id}
                       onClick={() => handleToggleRead(msg)}
-                      className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                      className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
                       title={msg.isRead ? 'Mark as Unread' : 'Mark as Read'}
                     >
                       <CheckCircle2
@@ -276,8 +303,10 @@ export const AdminMessages: React.FC = () => {
                       />
                     </button>
                     <button
+                      type="button"
+                      disabled={authLoading || !isAdmin}
                       onClick={() => setDeleteTarget(msg)}
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600"
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 disabled:opacity-50"
                       title="Delete message"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -363,8 +392,10 @@ export const AdminMessages: React.FC = () => {
                         </td>
                         <td className="py-3 px-4 text-right">
                           <button
+                            type="button"
+                            disabled={authLoading || !isAdmin}
                             onClick={() => setDeleteSubTarget(sub)}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600"
+                            className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 disabled:opacity-50"
                             title="Remove subscriber"
                           >
                             <Trash2 className="w-4 h-4" />

@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { collection, deleteDoc, doc, limit, onSnapshot, query, setDoc } from 'firebase/firestore';
-import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
+import { db, ensureVerifiedAdminSession, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
 import { sanitizeExternalUrl } from '../../lib/urlSafety';
 import { SocialLink } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Plus, Edit2, Trash2, Share2, X } from 'lucide-react';
 
 export const AdminSocial: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const [links, setLinks] = useState<SocialLink[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,11 +44,12 @@ export const AdminSocial: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authLoading || !isAdmin || saving) return;
     setFormError('');
 
     const platform = (editingLink?.platform?.trim() || '').slice(0, 50);
     const rawUrl = editingLink?.url?.trim() || '';
-    const url = sanitizeExternalUrl(rawUrl);
+    const url = sanitizeExternalUrl(rawUrl).slice(0, 500);
 
     if (!platform) {
       setFormError('Platform name is required.');
@@ -61,18 +64,22 @@ export const AdminSocial: React.FC = () => {
       platform.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') ||
       `social-${Date.now()}`;
     const id = editingLink?.id || slugId;
+    const sortOrd = Number.isFinite(Number(editingLink?.sortOrder))
+      ? Math.max(0, Math.min(10000, Math.round(Number(editingLink?.sortOrder))))
+      : Math.min(10000, links.length + 1);
 
     const payload: SocialLink = stripUndefined({
       id,
       platform,
       url,
-      icon: editingLink?.icon || 'Share2',
-      sortOrder: Number(editingLink?.sortOrder ?? links.length + 1),
+      icon: (editingLink?.icon || 'Share2').slice(0, 50),
+      sortOrder: sortOrd,
       active: editingLink?.active !== false,
     });
 
     try {
       setSaving(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'socialLinks', id), payload);
       showToast({ type: 'success', title: 'Social Link Saved' });
       setEditingLink(null);
@@ -86,9 +93,10 @@ export const AdminSocial: React.FC = () => {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || authLoading || !isAdmin || deleting) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'socialLinks', deleteTarget.id));
       showToast({ type: 'info', title: 'Social link removed' });
       setDeleteTarget(null);
@@ -228,6 +236,7 @@ export const AdminSocial: React.FC = () => {
                 <label className="font-bold block mb-1">Platform Name:</label>
                 <input
                   type="text"
+                  maxLength={50}
                   placeholder="e.g. TikTok, TripAdvisor, Instagram"
                   value={editingLink.platform || ''}
                   onChange={(e) => setEditingLink({ ...editingLink, platform: e.target.value })}
@@ -240,6 +249,7 @@ export const AdminSocial: React.FC = () => {
                 <label className="font-bold block mb-1">Profile Link URL:</label>
                 <input
                   type="url"
+                  maxLength={500}
                   placeholder="https://..."
                   value={editingLink.url || ''}
                   onChange={(e) => setEditingLink({ ...editingLink, url: e.target.value })}
@@ -254,6 +264,7 @@ export const AdminSocial: React.FC = () => {
                   <input
                     type="number"
                     min={0}
+                    max={10000}
                     value={editingLink.sortOrder ?? 1}
                     onChange={(e) =>
                       setEditingLink({ ...editingLink, sortOrder: Number(e.target.value) })
@@ -283,7 +294,7 @@ export const AdminSocial: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || authLoading || !isAdmin}
                   className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold disabled:opacity-50"
                 >
                   {saving ? 'Saving...' : 'Save Link'}

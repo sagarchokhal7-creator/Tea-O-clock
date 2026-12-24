@@ -30,7 +30,10 @@ export const FaqPage: React.FC = () => {
         }
         setLoading(false);
       },
-      () => {
+      (error) => {
+        if (import.meta.env.DEV) {
+          console.warn('[FaqPage] Failed to load FAQs:', error);
+        }
         setFaqs(DEFAULT_FAQS.filter((f) => f.active));
         setLoading(false);
       }

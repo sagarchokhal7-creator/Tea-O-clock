@@ -20,12 +20,12 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   '/cart': {
     title: "Order Tray | Tea O'Clock — Lakeside, Pokhara",
     description:
-      "Review items in your Tea O'Clock order tray, apply promo codes, and proceed to fast dine-in, takeaway, or Pokhara delivery checkout.",
+      "Review items in your Tea O'Clock order tray, apply promo codes, and proceed to fast Pokhara delivery checkout.",
   },
   '/checkout': {
     title: "Checkout | Tea O'Clock — Lakeside, Pokhara",
     description:
-      "Complete your Tea O'Clock order for Dine-in, Takeaway, or Delivery in Lakeside, Pokhara with Cash or QR payment.",
+      "Complete your Tea O'Clock delivery order in Lakeside, Pokhara with Cash or QR payment.",
   },
   '/orders': {
     title: "My Orders | Tea O'Clock — Lakeside, Pokhara",
@@ -60,7 +60,7 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   '/profile': {
     title: "Account & Favorites | Tea O'Clock — Lakeside, Pokhara",
     description:
-      "Manage your Tea O'Clock profile, saved favorites, order history, and display theme.",
+      "Manage your Tea O'Clock profile, saved favorites, and display theme.",
   },
   '/login': {
     title: "Sign In | Tea O'Clock — Lakeside, Pokhara",

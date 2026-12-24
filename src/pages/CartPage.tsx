@@ -6,7 +6,7 @@ import { Coupon } from '../types';
 import { useCart } from '../context/CartContext';
 import { useSiteSettings } from '../context/SiteSettingsContext';
 import { useToast } from '../context/ToastContext';
-import { formatNPR } from '../lib/nepalTime';
+import { formatNPR, getRestaurantDateISO } from '../lib/nepalTime';
 import { SmartImage } from '../components/common/SmartImage';
 import { CheckoutSteps } from '../components/common/CheckoutSteps';
 import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Tag,
   CheckCircle2,
+  AlertTriangle,
   ArrowLeft,
   X,
 } from 'lucide-react';
@@ -35,7 +36,7 @@ export const CartPage: React.FC = () => {
     removeCoupon,
     totalItemsCount,
   } = useCart();
-  const { settings } = useSiteSettings();
+  const { settings, activeOffers } = useSiteSettings();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -56,9 +57,13 @@ export const CartPage: React.FC = () => {
         ...(d.data() as Coupon),
         id: d.id,
       }));
+      const todayISO = getRestaurantDateISO(0, settings.timezone);
 
       const foundCoupon = sourceCoupons.find(
-        (c) => c.code.toUpperCase() === code && c.active
+        (c) =>
+          c.code.toUpperCase() === code &&
+          c.active &&
+          (!c.expiryDate || c.expiryDate >= todayISO)
       );
 
       if (foundCoupon) {
@@ -86,9 +91,15 @@ export const CartPage: React.FC = () => {
 
   const deliveryPreview = settings.deliveryEnabled ? settings.deliveryFee : 0;
   const taxableAmount = Math.max(0, subtotal - discount);
-  const estimatedTax = (taxableAmount * settings.taxPercentage) / 100;
-  const estimatedService = (taxableAmount * settings.serviceChargePercentage) / 100;
-  const estimatedFinal = taxableAmount + deliveryPreview + estimatedTax + estimatedService;
+  const estimatedFinal = taxableAmount + deliveryPreview;
+  const belowMinOrder =
+    settings.deliveryEnabled &&
+    settings.minOrderAmount > 0 &&
+    subtotal < settings.minOrderAmount;
+  const couponShortfall =
+    appliedCoupon && appliedCoupon.minOrder > 0 && subtotal < appliedCoupon.minOrder
+      ? appliedCoupon.minOrder - subtotal
+      : 0;
 
   if (items.length === 0) {
     return (
@@ -123,7 +134,7 @@ export const CartPage: React.FC = () => {
             Order Tray &amp; Review
           </h1>
           <p className="text-sm text-zinc-600 dark:text-zinc-400 mt-1">
-            Review your selected tea house favorites before entering table or delivery details.
+            Review your selected tea house favorites before entering Pokhara delivery details.
           </p>
         </div>
         <button
@@ -238,14 +249,34 @@ export const CartPage: React.FC = () => {
             </div>
 
             {appliedCoupon ? (
-              <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/30 text-xs">
+              <div
+                className={`flex items-center justify-between p-3 rounded-xl border text-xs ${
+                  couponShortfall > 0
+                    ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-400/50'
+                    : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500/30'
+                }`}
+              >
                 <div>
-                  <div className="flex items-center gap-1.5 text-emerald-700 dark:text-emerald-300 font-bold text-sm">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{appliedCoupon.code} Applied</span>
+                  <div
+                    className={`flex items-center gap-1.5 font-bold text-sm ${
+                      couponShortfall > 0
+                        ? 'text-amber-800 dark:text-amber-300'
+                        : 'text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {couponShortfall > 0 ? (
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>
+                      {appliedCoupon.code} {couponShortfall > 0 ? 'Needs More Items' : 'Applied'}
+                    </span>
                   </div>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-                    {appliedCoupon.description}
+                    {couponShortfall > 0
+                      ? `Add ${formatNPR(couponShortfall)} more to unlock this discount (min ${formatNPR(appliedCoupon.minOrder)}).`
+                      : appliedCoupon.description}
                   </p>
                 </div>
                 <button
@@ -265,7 +296,7 @@ export const CartPage: React.FC = () => {
                 <input
                   id="coupon-input"
                   type="text"
-                  placeholder="e.g. TEAFIRST"
+                  placeholder="Enter promo code"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
                   className="flex-1 min-w-0 min-h-[44px] px-3 py-2 text-base sm:text-sm uppercase font-bold tracking-wider rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-950 dark:text-zinc-100 placeholder-zinc-400 focus:outline-none focus:border-red-600"
@@ -280,10 +311,30 @@ export const CartPage: React.FC = () => {
               </form>
             )}
 
-            <div className="text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
-              <span>Have code TEAFIRST?</span>
-              <span className="font-semibold text-red-600 dark:text-red-400">10% Welcome Discount</span>
-            </div>
+            {!appliedCoupon && activeOffers.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 block">
+                  Available Offers
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeOffers.slice(0, 3).map((offer) => (
+                    <button
+                      key={offer.id}
+                      type="button"
+                      onClick={() => applyCoupon(offer)}
+                      className="min-h-[36px] px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/70 hover:border-red-400 text-xs font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-1.5 transition-colors"
+                    >
+                      <span className="font-mono font-bold text-red-600 dark:text-red-400">
+                        {offer.code}
+                      </span>
+                      <span className="text-zinc-500 dark:text-zinc-400">
+                        · {offer.discountType === 'percentage' ? `${offer.discountValue}% off` : `${formatNPR(offer.discountValue)} off`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Pricing Breakdown */}
@@ -308,18 +359,8 @@ export const CartPage: React.FC = () => {
               )}
 
               <div className="flex justify-between">
-                <span>Standard Delivery (if applicable)</span>
+                <span>Standard Delivery</span>
                 <span className="tabular-nums">{settings.deliveryEnabled ? formatNPR(settings.deliveryFee) : 'Free'}</span>
-              </div>
-
-              <div className="flex justify-between">
-                <span>Govt VAT ({settings.taxPercentage}%)</span>
-                <span className="tabular-nums">{formatNPR(estimatedTax)}</span>
-              </div>
-
-              <div className="flex justify-between">
-                <span>Service Charge ({settings.serviceChargePercentage}%)</span>
-                <span className="tabular-nums">{formatNPR(estimatedService)}</span>
               </div>
 
               <div className="pt-3 border-t border-zinc-200/80 dark:border-zinc-800 flex justify-between items-baseline text-sm font-bold text-zinc-950 dark:text-zinc-100">
@@ -329,6 +370,16 @@ export const CartPage: React.FC = () => {
                 </span>
               </div>
             </div>
+
+            {belowMinOrder && (
+              <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300/70 dark:border-amber-800/60 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+                <span>
+                  Minimum delivery order is <strong>{formatNPR(settings.minOrderAmount)}</strong>. Add{' '}
+                  <strong>{formatNPR(settings.minOrderAmount - subtotal)}</strong> more to place a delivery order.
+                </span>
+              </div>
+            )}
 
             <button
               type="button"

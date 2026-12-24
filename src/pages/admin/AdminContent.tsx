@@ -1,11 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { PageContent, PageSection } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { ImageInput } from '../../components/admin/ImageInput';
 import { mergePageContent } from '../../hooks/usePageContent';
-import { db, getReadableFirestoreError, stripUndefined } from '../../lib/firebase';
-import { normalizeImageUrl } from '../../lib/restaurantImages';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+  stripUndefined,
+} from '../../lib/firebase';
+import { isWebpageShareLink, normalizeImageUrl } from '../../lib/restaurantImages';
 import { sanitizeImageUrl, sanitizeInternalOrExternalLink } from '../../lib/urlSafety';
 import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Save, Eye, EyeOff, Sparkles, Plus, Trash2 } from 'lucide-react';
@@ -24,6 +30,7 @@ const PAGE_TABS: { id: string; label: string }[] = [
 ];
 
 export const AdminContent: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const [selectedPage, setSelectedPage] = useState<string>('home');
   const [pageContent, setPageContent] = useState<PageContent>(() =>
@@ -62,16 +69,50 @@ export const AdminContent: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (authLoading || !isAdmin || saving) return;
+
     if (!pageContent.title?.trim()) {
       showToast({ type: 'error', title: 'Page title is required' });
       return;
     }
 
-    const normalizedSections = (pageContent.sections || []).map((sec) => {
+    const sectionsInput = (pageContent.sections || []).slice(0, 30);
+    for (const sec of sectionsInput) {
+      if (typeof sec.imageUrl === 'string' && sec.imageUrl.trim()) {
+        const cleaned = normalizeImageUrl(sec.imageUrl.trim());
+        const safe = cleaned ? sanitizeImageUrl(cleaned) : '';
+        if (!safe || isWebpageShareLink(cleaned)) {
+          showToast({
+            type: 'error',
+            title: 'Invalid Section Image URL',
+            message: `Check the image link in "${sec.name}". Paste a valid direct https:// image URL.`,
+          });
+          return;
+        }
+      }
+      if (sec.extra && Array.isArray(sec.extra.members)) {
+        for (const m of sec.extra.members) {
+          if (typeof m.photoUrl === 'string' && m.photoUrl.trim()) {
+            const cleanedM = normalizeImageUrl(m.photoUrl.trim());
+            const safeM = cleanedM ? sanitizeImageUrl(cleanedM) : '';
+            if (!safeM || isWebpageShareLink(cleanedM)) {
+              showToast({
+                type: 'error',
+                title: 'Invalid Team Member Photo URL',
+                message: `Check the photo link for "${m.name || 'team member'}".`,
+              });
+              return;
+            }
+          }
+        }
+      }
+    }
+
+    const normalizedSections = sectionsInput.map((sec) => {
       const nextSec = { ...sec };
       if (typeof nextSec.imageUrl === 'string') {
-        const cleaned = normalizeImageUrl(nextSec.imageUrl);
-        nextSec.imageUrl = cleaned ? sanitizeImageUrl(cleaned) : '';
+        const trimmedImg = nextSec.imageUrl.trim();
+        nextSec.imageUrl = trimmedImg ? sanitizeImageUrl(normalizeImageUrl(trimmedImg)) : '';
       }
       if (typeof nextSec.buttonLink === 'string' && nextSec.buttonLink.trim()) {
         nextSec.buttonLink = sanitizeInternalOrExternalLink(nextSec.buttonLink, '#');
@@ -83,8 +124,8 @@ export const AdminContent: React.FC = () => {
             ...m,
             photoUrl:
               typeof m.photoUrl === 'string' && m.photoUrl.trim()
-                ? sanitizeImageUrl(normalizeImageUrl(m.photoUrl))
-                : m.photoUrl,
+                ? sanitizeImageUrl(normalizeImageUrl(m.photoUrl.trim()))
+                : '',
           })),
         };
       }
@@ -102,6 +143,7 @@ export const AdminContent: React.FC = () => {
 
     try {
       setSaving(true);
+      await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'pages', selectedPage), updated);
       setPageContent(updated);
       showToast({
@@ -914,7 +956,7 @@ export const AdminContent: React.FC = () => {
           <div className="sticky bottom-4 z-20 flex justify-end">
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || authLoading || !isAdmin}
               className="px-8 py-3.5 rounded-full bg-zinc-950 hover:bg-zinc-800 dark:bg-red-600 dark:hover:bg-red-700 text-white font-bold text-xs shadow-xl flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
             >
               <Save className="w-4 h-4" />

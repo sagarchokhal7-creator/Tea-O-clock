@@ -9,8 +9,13 @@ import {
   query,
   updateDoc,
 } from 'firebase/firestore';
-import { db, getReadableFirestoreError } from '../../lib/firebase';
+import {
+  db,
+  ensureVerifiedAdminSession,
+  getReadableFirestoreError,
+} from '../../lib/firebase';
 import { Review } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { formatDateOnlyInTimezone } from '../../lib/nepalTime';
@@ -19,10 +24,12 @@ import { TableSkeleton } from '../../components/common/SkeletonLoader';
 import { Star, Trash2, MessageSquare, Sparkles, X } from 'lucide-react';
 
 export const AdminReviews: React.FC = () => {
+  const { loading: authLoading, isAdmin } = useAuth();
   const { showToast } = useToast();
   const { settings } = useSiteSettings();
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [replyingReview, setReplyingReview] = useState<Review | null>(null);
   const [replyText, setReplyText] = useState<string>('');
   const [savingReply, setSavingReply] = useState(false);
@@ -45,6 +52,9 @@ export const AdminReviews: React.FC = () => {
       },
       (error) => {
         setLoading(false);
+        if (import.meta.env.DEV) {
+          console.error('[AdminReviews] Failed to load reviews:', error);
+        }
         showToast({
           type: 'error',
           title: 'Failed to load reviews',
@@ -56,7 +66,10 @@ export const AdminReviews: React.FC = () => {
   }, [showToast]);
 
   const handleSetStatus = async (reviewId: string, status: 'approved' | 'hidden') => {
+    if (updatingId || authLoading) return;
     try {
+      setUpdatingId(reviewId);
+      await ensureVerifiedAdminSession();
       await updateDoc(doc(db, 'reviews', reviewId), { status });
       showToast({
         type: 'success',
@@ -68,11 +81,16 @@ export const AdminReviews: React.FC = () => {
         title: 'Status Update Failed',
         message: getReadableFirestoreError(error),
       });
+    } finally {
+      setUpdatingId(null);
     }
   };
 
   const handleToggleFeature = async (review: Review) => {
+    if (updatingId || authLoading) return;
     try {
+      setUpdatingId(review.id);
+      await ensureVerifiedAdminSession();
       const next = !review.isFeatured;
       await updateDoc(doc(db, 'reviews', review.id), { isFeatured: next });
       showToast({
@@ -85,13 +103,16 @@ export const AdminReviews: React.FC = () => {
         title: 'Update Failed',
         message: getReadableFirestoreError(error),
       });
+    } finally {
+      setUpdatingId(null);
     }
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting || authLoading) return;
     try {
       setDeleting(true);
+      await ensureVerifiedAdminSession();
       await deleteDoc(doc(db, 'reviews', deleteTarget.id));
       showToast({ type: 'info', title: 'Review deleted.' });
       setDeleteTarget(null);
@@ -108,7 +129,7 @@ export const AdminReviews: React.FC = () => {
 
   const handleSaveReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!replyingReview) return;
+    if (!replyingReview || savingReply || authLoading) return;
     setReplyError('');
 
     const trimmedReply = replyText.trim().slice(0, 1000);
@@ -119,6 +140,7 @@ export const AdminReviews: React.FC = () => {
 
     try {
       setSavingReply(true);
+      await ensureVerifiedAdminSession();
       await updateDoc(doc(db, 'reviews', replyingReview.id), {
         reply: trimmedReply,
       });
@@ -134,9 +156,10 @@ export const AdminReviews: React.FC = () => {
   };
 
   const handleClearReply = async () => {
-    if (!replyingReview) return;
+    if (!replyingReview || savingReply || authLoading) return;
     try {
       setSavingReply(true);
+      await ensureVerifiedAdminSession();
       await updateDoc(doc(db, 'reviews', replyingReview.id), {
         reply: deleteField(),
       });
@@ -224,8 +247,10 @@ export const AdminReviews: React.FC = () => {
 
                   {rev.status !== 'approved' && (
                     <button
+                      type="button"
+                      disabled={authLoading || !isAdmin || updatingId === rev.id}
                       onClick={() => handleSetStatus(rev.id, 'approved')}
-                      className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px]"
+                      className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] disabled:opacity-50"
                     >
                       Approve
                     </button>
@@ -233,16 +258,20 @@ export const AdminReviews: React.FC = () => {
 
                   {rev.status === 'approved' && (
                     <button
+                      type="button"
+                      disabled={authLoading || !isAdmin || updatingId === rev.id}
                       onClick={() => handleSetStatus(rev.id, 'hidden')}
-                      className="px-3 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 text-[11px] hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                      className="px-3 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 text-[11px] hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
                     >
                       Hide
                     </button>
                   )}
 
                   <button
+                    type="button"
+                    disabled={authLoading || !isAdmin || updatingId === rev.id}
                     onClick={() => handleToggleFeature(rev)}
-                    className={`p-1.5 rounded-lg border text-[11px] ${
+                    className={`p-1.5 rounded-lg border text-[11px] disabled:opacity-50 ${
                       rev.isFeatured
                         ? 'border-red-500 bg-red-500/15 text-red-700 dark:text-red-300'
                         : 'border-zinc-200 dark:border-zinc-700 text-zinc-400'
@@ -253,20 +282,24 @@ export const AdminReviews: React.FC = () => {
                   </button>
 
                   <button
+                    type="button"
+                    disabled={authLoading || !isAdmin}
                     onClick={() => {
                       setReplyError('');
                       setReplyingReview(rev);
                       setReplyText(rev.reply || '');
                     }}
-                    className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:text-red-600"
+                    className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:text-red-600 disabled:opacity-50"
                     title="Public reply"
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                   </button>
 
                   <button
+                    type="button"
+                    disabled={authLoading || !isAdmin}
                     onClick={() => setDeleteTarget(rev)}
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600"
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 disabled:opacity-50"
                     title="Delete review"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
