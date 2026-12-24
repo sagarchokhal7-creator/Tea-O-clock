@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { collection, deleteDoc, doc, limit, onSnapshot, query, updateDoc } from 'firebase/firestore';
 import {
   ADMIN_EMAIL,
+  ADMIN_EMAILS,
   db,
   ensureVerifiedAdminSession,
   getReadableFirestoreError,
@@ -50,6 +51,10 @@ export const AdminCustomers: React.FC = () => {
       (snap) => {
         const list = snap.docs
           .map((d) => ({ ...(d.data() as UserProfile), uid: d.id }))
+          .filter((u) => {
+            const email = (u.email || '').trim().toLowerCase();
+            return u.role !== 'admin' && !ADMIN_EMAILS.includes(email);
+          })
           .sort(
             (a, b) =>
               new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
@@ -381,7 +386,6 @@ export const AdminCustomers: React.FC = () => {
                 >
                   <option value="customer">Customer</option>
                   <option value="staff">Staff</option>
-                  <option value="admin">Admin</option>
                 </select>
                 {editingCustomer.email?.toLowerCase() === ADMIN_EMAIL && (
                   <p className="text-[11px] text-zinc-400 mt-1">

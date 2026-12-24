@@ -55,6 +55,7 @@ export interface SiteSettings {
   openingHours: DayHours[];
   themePrimaryColor?: string;
   themeAccentColor?: string;
+  galleryCategories?: GalleryCategory[];
   updatedAt?: string;
 }
 
@@ -201,11 +202,16 @@ export interface Coupon {
   active: boolean;
 }
 
+export interface GalleryCategory {
+  id: string;
+  label: string;
+}
+
 export interface GalleryItem {
   id: string;
   imageUrl: string;
   caption: string;
-  category: 'tea' | 'food' | 'ambience' | 'lake_view';
+  category: string;
   sortOrder: number;
   createdAt: string;
 }

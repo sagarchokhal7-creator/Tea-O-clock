@@ -26,6 +26,10 @@ import {
   stripUndefined,
 } from '../lib/firebase';
 import { normalizeImageUrl } from '../lib/restaurantImages';
+import {
+  DEFAULT_GALLERY_CATEGORIES,
+  sanitizeGalleryCategories,
+} from '../lib/galleryCategories';
 
 import {
   isValidEmail,
@@ -219,6 +223,9 @@ const sanitizeSiteSettings = (raw: Partial<SiteSettings>): SiteSettings => {
       DEFAULT_SITE_SETTINGS.themeAccentColor || '#DC2626',
       30
     ),
+    galleryCategories: Array.isArray(merged.galleryCategories)
+      ? sanitizeGalleryCategories(merged.galleryCategories)
+      : DEFAULT_GALLERY_CATEGORIES,
     updatedAt: new Date().toISOString().slice(0, 50),
   };
 };
@@ -273,6 +280,7 @@ const ALLOWED_SITE_SETTINGS_KEYS = new Set<string>([
   'openingHours',
   'themePrimaryColor',
   'themeAccentColor',
+  'galleryCategories',
   'updatedAt',
 ]);
 
@@ -409,6 +417,10 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
               Array.isArray(data.reservationTimeSlots) && data.reservationTimeSlots.length > 0
                 ? data.reservationTimeSlots
                 : DEFAULT_SITE_SETTINGS.reservationTimeSlots,
+            galleryCategories:
+              Array.isArray(data.galleryCategories) && data.galleryCategories.length > 0
+                ? sanitizeGalleryCategories(data.galleryCategories)
+                : DEFAULT_GALLERY_CATEGORIES,
             taxPercentage: 0,
             serviceChargePercentage: 0,
           };
@@ -531,7 +543,25 @@ export const SiteSettingsProvider: React.FC<{ children: ReactNode }> = ({ childr
         throw new Error(`Settings validation failed: ${validationError}`);
       }
       await ensureVerifiedAdminSession();
-      await setDoc(doc(db, 'siteSettings', 'main'), sanitized);
+      try {
+        await setDoc(doc(db, 'siteSettings', 'main'), sanitized);
+      } catch (firstErr) {
+        const msg = (firstErr instanceof Error ? firstErr.message : String(firstErr)).toLowerCase();
+        const code =
+          typeof firstErr === 'object' && firstErr !== null && 'code' in firstErr
+            ? String((firstErr as { code?: unknown }).code || '').toLowerCase()
+            : '';
+        if (
+          code.includes('permission-denied') ||
+          msg.includes('permission-denied') ||
+          msg.includes('missing or insufficient permissions')
+        ) {
+          await ensureVerifiedAdminSession(true);
+          await setDoc(doc(db, 'siteSettings', 'main'), sanitized);
+        } else {
+          throw firstErr;
+        }
+      }
       setSettings(sanitized);
       setActiveTimeConfig(sanitized.timezone, sanitized.timeFormat);
       setIsOpenStatus(

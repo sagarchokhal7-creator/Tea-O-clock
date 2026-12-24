@@ -3,12 +3,15 @@ import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { GalleryItem } from '../types';
 import { usePageContent } from '../hooks/usePageContent';
+import { useSiteSettings } from '../context/SiteSettingsContext';
+import { getGalleryCategories } from '../lib/galleryCategories';
 import { SmartImage } from '../components/common/SmartImage';
 import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
 import { X, ChevronLeft, ChevronRight, Maximize2, Image as ImageIcon } from 'lucide-react';
 
 export const GalleryPage: React.FC = () => {
   const { getSection } = usePageContent('gallery');
+  const { settings } = useSiteSettings();
   const headerSec = getSection('header');
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,13 +37,17 @@ export const GalleryPage: React.FC = () => {
     return () => unsub();
   }, []);
 
-  const categories = [
-    { id: 'all', label: 'All Photos' },
-    { id: 'tea', label: 'Artisan Teas' },
-    { id: 'food', label: 'Momo & Cuisine' },
-    { id: 'ambience', label: 'Tea House Ambience' },
-    { id: 'lake_view', label: 'Phewa Lake Views' },
-  ];
+  const dynamicCategories = getGalleryCategories(settings);
+  const categories = [{ id: 'all', label: 'All Photos' }, ...dynamicCategories];
+
+  useEffect(() => {
+    if (
+      activeCategory !== 'all' &&
+      !dynamicCategories.some((cat) => cat.id === activeCategory)
+    ) {
+      setActiveCategory('all');
+    }
+  }, [activeCategory, dynamicCategories]);
 
   const filtered =
     activeCategory === 'all'

@@ -9,6 +9,7 @@ import { usePageContent } from '../hooks/usePageContent';
 import { formatNPR } from '../lib/nepalTime';
 import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
 import { getMenuItemBadge } from '../lib/menuItemType';
+import { getGalleryCategories, getGalleryCategoryLabel } from '../lib/galleryCategories';
 import { DEFAULT_FAQS } from '../lib/seedData';
 import {
   sanitizeExternalUrl,
@@ -723,14 +724,10 @@ export const HomePage: React.FC = () => {
               ? galleryItems.map((item) => ({
                   src: item.imageUrl,
                   caption: item.caption,
-                  detail:
-                    item.category === 'tea'
-                      ? 'Artisan Teas'
-                      : item.category === 'food'
-                      ? 'Momo & Cuisine'
-                      : item.category === 'lake_view'
-                      ? 'Phewa Lake Views'
-                      : 'Tea House Ambience',
+                  detail: getGalleryCategoryLabel(
+                    item.category,
+                    getGalleryCategories(settings)
+                  ),
                 }))
               : RESTAURANT_MOMENTS
             ).map((photo, idx) => (

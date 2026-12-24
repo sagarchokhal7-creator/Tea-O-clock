@@ -6,19 +6,28 @@ import {
   getReadableFirestoreError,
   stripUndefined,
 } from '../../lib/firebase';
-import { GalleryItem } from '../../types';
+import { GalleryCategory, GalleryItem } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { ImageInput } from '../../components/admin/ImageInput';
 import { ConfirmModal } from '../../components/common/ConfirmModal';
 import { SmartImage } from '../../components/common/SmartImage';
 import { isWebpageShareLink, normalizeImageUrl, RESTAURANT_IMAGES } from '../../lib/restaurantImages';
+import {
+  getGalleryCategories,
+  getGalleryCategoryLabel,
+  slugifyGalleryCategoryId,
+} from '../../lib/galleryCategories';
 import { sanitizeImageUrl } from '../../lib/urlSafety';
-import { Plus, Trash2, Edit2, Image as ImageIcon, X } from 'lucide-react';
+import { Plus, Trash2, Edit2, Image as ImageIcon, X, Tag } from 'lucide-react';
 
 export const AdminGallery: React.FC = () => {
   const { loading: authLoading, isAdmin } = useAuth();
+  const { settings, updateSettings } = useSiteSettings();
   const { showToast } = useToast();
+  const galleryCategories = getGalleryCategories(settings);
+
   const [items, setItems] = useState<GalleryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingItem, setEditingItem] = useState<Partial<GalleryItem> | null>(null);
@@ -26,6 +35,11 @@ export const AdminGallery: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<GalleryItem | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const [newCategoryLabel, setNewCategoryLabel] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState('');
+  const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<GalleryCategory | null>(null);
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -84,12 +98,13 @@ export const AdminGallery: React.FC = () => {
     const parsedOrder = Number(editingItem?.sortOrder ?? items.length + 1);
     const sortOrder = Math.min(10000, Math.max(0, Math.round(Number.isFinite(parsedOrder) ? parsedOrder : items.length + 1)));
 
+    const defaultCatId = galleryCategories[0]?.id || 'ambience';
     const id = editingItem?.id || `gal-${Date.now()}`;
     const payload: GalleryItem = stripUndefined({
       id,
       imageUrl,
       caption,
-      category: editingItem?.category || 'ambience',
+      category: editingItem?.category || defaultCatId,
       sortOrder,
       createdAt: editingItem?.createdAt || new Date().toISOString(),
     });
@@ -131,6 +146,86 @@ export const AdminGallery: React.FC = () => {
     }
   };
 
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingCategory || authLoading || !isAdmin) return;
+    setCategoryError('');
+
+    const label = newCategoryLabel.trim().slice(0, 60);
+    if (!label) {
+      setCategoryError('Enter a category name first.');
+      return;
+    }
+    const id = slugifyGalleryCategoryId(label);
+    if (!id || id === 'all') {
+      setCategoryError('Please use letters or numbers for the category name.');
+      return;
+    }
+    if (galleryCategories.length >= 30) {
+      setCategoryError('You can have up to 30 gallery categories.');
+      return;
+    }
+    if (
+      galleryCategories.some(
+        (c) => c.id === id || c.label.trim().toLowerCase() === label.toLowerCase()
+      )
+    ) {
+      setCategoryError('That gallery category already exists.');
+      return;
+    }
+
+    const nextCategories: GalleryCategory[] = [...galleryCategories, { id, label }];
+    try {
+      setSavingCategory(true);
+      await updateSettings({ galleryCategories: nextCategories });
+      setNewCategoryLabel('');
+      showToast({
+        type: 'success',
+        title: 'Category Added',
+        message: `"${label}" is now available in the gallery.`,
+      });
+    } catch (error) {
+      const msg = getReadableFirestoreError(error);
+      setCategoryError(msg);
+      showToast({ type: 'error', title: 'Could Not Add Category', message: msg });
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+
+  const handleConfirmDeleteCategory = async () => {
+    if (!deleteCategoryTarget || savingCategory || authLoading || !isAdmin) return;
+    if (galleryCategories.length <= 1) {
+      showToast({
+        type: 'error',
+        title: 'Cannot Remove Last Category',
+        message: 'Keep at least one gallery category.',
+      });
+      setDeleteCategoryTarget(null);
+      return;
+    }
+
+    const nextCategories = galleryCategories.filter((c) => c.id !== deleteCategoryTarget.id);
+    try {
+      setSavingCategory(true);
+      await updateSettings({ galleryCategories: nextCategories });
+      showToast({
+        type: 'info',
+        title: 'Category Removed',
+        message: `"${deleteCategoryTarget.label}" has been removed from gallery filters.`,
+      });
+      setDeleteCategoryTarget(null);
+    } catch (error) {
+      showToast({
+        type: 'error',
+        title: 'Delete Failed',
+        message: getReadableFirestoreError(error),
+      });
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -151,7 +246,7 @@ export const AdminGallery: React.FC = () => {
             setEditingItem({
               imageUrl: '',
               caption: '',
-              category: 'ambience',
+              category: galleryCategories[0]?.id || 'ambience',
               sortOrder: items.length + 1,
             });
           }}
@@ -160,6 +255,81 @@ export const AdminGallery: React.FC = () => {
           <Plus className="w-4 h-4" />
           <span>Add Photo</span>
         </button>
+      </div>
+
+      {/* Gallery Categories Manager */}
+      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 shadow-xs space-y-4 text-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Tag className="w-4 h-4 text-red-600 shrink-0" />
+            <div>
+              <h2 className="font-serif font-bold text-base text-zinc-950 dark:text-zinc-100">
+                Gallery Categories
+              </h2>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Add or remove filter tabs shown on the public Gallery page.
+              </p>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddCategory} className="flex items-center gap-2 w-full sm:w-auto">
+            <input
+              type="text"
+              maxLength={60}
+              value={newCategoryLabel}
+              onChange={(e) => {
+                setNewCategoryLabel(e.target.value);
+                if (categoryError) setCategoryError('');
+              }}
+              placeholder="e.g. Events & Music"
+              aria-label="New gallery category name"
+              className="flex-1 sm:w-52 px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-red-600"
+            />
+            <button
+              type="submit"
+              disabled={savingCategory || authLoading || !isAdmin || !newCategoryLabel.trim()}
+              className="min-h-[38px] px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{savingCategory ? 'Saving...' : 'Add Category'}</span>
+            </button>
+          </form>
+        </div>
+
+        {categoryError && (
+          <p className="text-xs text-red-600 dark:text-red-400 font-medium">{categoryError}</p>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {galleryCategories.map((cat) => {
+            const count = items.filter((item) => item.category === cat.id).length;
+            return (
+              <div
+                key={cat.id}
+                className="inline-flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700"
+              >
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100">{cat.label}</span>
+                <span className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 bg-white dark:bg-zinc-900 px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700">
+                  {count}
+                </span>
+                <button
+                  type="button"
+                  disabled={savingCategory || authLoading || !isAdmin || galleryCategories.length <= 1}
+                  onClick={() => setDeleteCategoryTarget(cat)}
+                  aria-label={`Remove ${cat.label} category`}
+                  title={
+                    galleryCategories.length <= 1
+                      ? 'Keep at least one category'
+                      : `Remove ${cat.label}`
+                  }
+                  className="p-1 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 disabled:opacity-40 disabled:hover:text-zinc-400 disabled:hover:bg-transparent"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {loading ? (
@@ -221,7 +391,7 @@ export const AdminGallery: React.FC = () => {
 
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-red-400">
-                    {item.category}
+                    {getGalleryCategoryLabel(item.category, galleryCategories)}
                   </span>
                   <p className="text-white text-xs font-medium truncate">{item.caption}</p>
                 </div>
@@ -280,19 +450,26 @@ export const AdminGallery: React.FC = () => {
                 <div>
                   <label className="font-bold block mb-1">Gallery Category:</label>
                   <select
-                    value={editingItem.category || 'ambience'}
+                    value={editingItem.category || galleryCategories[0]?.id || 'ambience'}
                     onChange={(e) =>
                       setEditingItem({
                         ...editingItem,
-                        category: e.target.value as GalleryItem['category'],
+                        category: e.target.value,
                       })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 font-semibold"
                   >
-                    <option value="tea">Artisan Teas</option>
-                    <option value="food">Momo & Cuisine</option>
-                    <option value="ambience">Tea House Ambience</option>
-                    <option value="lake_view">Phewa Lake Views</option>
+                    {galleryCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.label}
+                      </option>
+                    ))}
+                    {editingItem.category &&
+                      !galleryCategories.some((c) => c.id === editingItem.category) && (
+                        <option value={editingItem.category}>
+                          {getGalleryCategoryLabel(editingItem.category, galleryCategories)} (Removed)
+                        </option>
+                      )}
                   </select>
                 </div>
 
@@ -341,6 +518,22 @@ export const AdminGallery: React.FC = () => {
         loading={deleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deleteCategoryTarget)}
+        title="Remove Gallery Category"
+        message={(() => {
+          if (!deleteCategoryTarget) return '';
+          const usedCount = items.filter((i) => i.category === deleteCategoryTarget.id).length;
+          return usedCount > 0
+            ? `Remove "${deleteCategoryTarget.label}" from gallery filters? The ${usedCount} existing photo${usedCount === 1 ? '' : 's'} using it will remain visible under All Photos.`
+            : `Remove "${deleteCategoryTarget.label}" from gallery categories?`;
+        })()}
+        confirmLabel="Remove Category"
+        loading={savingCategory}
+        onConfirm={handleConfirmDeleteCategory}
+        onCancel={() => setDeleteCategoryTarget(null)}
       />
     </div>
   );

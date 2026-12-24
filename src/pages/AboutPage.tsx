@@ -4,6 +4,8 @@ import { collection, limit, onSnapshot, query } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { GalleryItem } from '../types';
 import { usePageContent } from '../hooks/usePageContent';
+import { useSiteSettings } from '../context/SiteSettingsContext';
+import { getGalleryCategories } from '../lib/galleryCategories';
 import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
 import { SmartImage } from '../components/common/SmartImage';
 import { Leaf, Heart, X, ChevronLeft, ChevronRight, Maximize2, Image as ImageIcon } from 'lucide-react';
@@ -34,6 +36,7 @@ const ABOUT_SPACES = [
 export const AboutPage: React.FC = () => {
   const { content: aboutContent, getSection } = usePageContent('about');
   const { getSection: getGallerySection } = usePageContent('gallery');
+  const { settings } = useSiteSettings();
   const location = useLocation();
 
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
@@ -89,13 +92,17 @@ export const AboutPage: React.FC = () => {
     ? teamSection.extra.members
     : [];
 
-  const galleryCategories = [
-    { id: 'all', label: 'All Photos' },
-    { id: 'tea', label: 'Artisan Teas' },
-    { id: 'food', label: 'Momo & Cuisine' },
-    { id: 'ambience', label: 'Tea House Ambience' },
-    { id: 'lake_view', label: 'Phewa Lake Views' },
-  ];
+  const dynamicGalleryCategories = getGalleryCategories(settings);
+  const galleryCategories = [{ id: 'all', label: 'All Photos' }, ...dynamicGalleryCategories];
+
+  useEffect(() => {
+    if (
+      activeCategory !== 'all' &&
+      !dynamicGalleryCategories.some((cat) => cat.id === activeCategory)
+    ) {
+      setActiveCategory('all');
+    }
+  }, [activeCategory, dynamicGalleryCategories]);
 
   const filteredGallery =
     activeCategory === 'all'

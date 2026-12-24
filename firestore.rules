@@ -225,7 +225,7 @@ service cloud.firestore {
         (!('id' in data) || (data.id is string && data.id.size() <= 128)) &&
         isSafeUrl(data.imageUrl) &&
         data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 200 &&
-        (!('category' in data) || data.category in ['tea', 'food', 'ambience', 'lake_view']) &&
+        (!('category' in data) || (data.category is string && data.category.size() >= 1 && data.category.size() <= 60 && data.category.matches('^[a-zA-Z0-9_\\-]+$'))) &&
         (!('sortOrder' in data) || (data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000)) &&
         (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
     }
