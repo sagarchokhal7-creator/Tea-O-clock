@@ -773,6 +773,39 @@ export const DEFAULT_PAGES_CONTENT: Record<string, PageContent> = {
         },
       },
       {
+        id: 'spaces',
+        name: 'Our Spaces & Kitchen Showcase',
+        visible: true,
+        subtitle: 'Our Tea House & Kitchen',
+        title: 'Craftsmanship in Every Room',
+        description:
+          'Warm teak woodwork, handcrafted stoneware, and panoramic lakeside seating designed for slow moments.',
+        extra: {
+          cards: [
+            {
+              imageUrl: RESTAURANT_IMAGES.heroLakeside,
+              title: 'Panoramic Phewa Lake Terrace',
+              desc: 'Open-air wooden balcony overlooking the Annapurna skyline at sunset',
+            },
+            {
+              imageUrl: RESTAURANT_IMAGES.interiorBrewing,
+              title: 'The Artisanal Tea Bar',
+              desc: 'Single-estate orthodox infusions steeped to temperature in small batches',
+            },
+            {
+              imageUrl: RESTAURANT_IMAGES.himalayanMomo,
+              title: 'Himalayan Kitchen & Momo Steamer',
+              desc: 'Hand-pleated momos served piping hot with slow-simmered jhol broth',
+            },
+            {
+              imageUrl: RESTAURANT_IMAGES.teaCraftsmanship,
+              title: 'Direct Estate Leaf Library',
+              desc: 'Whole-leaf harvests selected directly from partner farms in Ilam & Dhankuta',
+            },
+          ],
+        },
+      },
+      {
         id: 'timeline',
         name: 'Journey Timeline',
         visible: true,

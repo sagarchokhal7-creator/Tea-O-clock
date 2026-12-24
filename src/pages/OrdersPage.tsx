@@ -703,7 +703,9 @@ export const OrdersPage: React.FC = () => {
             <p style={{ margin: '2px 0' }}>
               {settings.receiptFooterNote || `Thank you for visiting ${settings.brandName}!`}
             </p>
-            <p style={{ margin: '2px 0' }}>{settings.tagline}</p>
+            {settings.tagline?.trim() && (
+              <p style={{ margin: '2px 0' }}>{settings.tagline}</p>
+            )}
             <p style={{ margin: '6px 0 0 0', fontWeight: 'bold' }}>Website made by Sagar</p>
           </div>
         </div>

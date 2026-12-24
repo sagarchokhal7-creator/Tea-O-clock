@@ -110,7 +110,9 @@ export const Footer: React.FC = () => {
                 <h3 className="font-serif text-xl font-bold text-white">
                   {settings.brandName}
                 </h3>
-                <p className="text-xs text-zinc-400 italic">{settings.tagline}</p>
+                {settings.tagline?.trim() && (
+                  <p className="text-xs text-zinc-400 italic">{settings.tagline}</p>
+                )}
               </div>
             </div>
             <p className="text-sm text-zinc-400 leading-relaxed">

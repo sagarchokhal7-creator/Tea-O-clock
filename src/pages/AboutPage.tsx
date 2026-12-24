@@ -10,29 +10,6 @@ import { RESTAURANT_IMAGES } from '../lib/restaurantImages';
 import { SmartImage } from '../components/common/SmartImage';
 import { Leaf, Heart, X, ChevronLeft, ChevronRight, Maximize2, Image as ImageIcon } from 'lucide-react';
 
-const ABOUT_SPACES = [
-  {
-    src: RESTAURANT_IMAGES.heroLakeside,
-    title: 'Panoramic Phewa Lake Terrace',
-    subtitle: 'Open-air wooden balcony overlooking the Annapurna skyline at sunset',
-  },
-  {
-    src: RESTAURANT_IMAGES.interiorBrewing,
-    title: 'The Artisanal Tea Bar',
-    subtitle: 'Single-estate orthodox infusions steeped to temperature in small batches',
-  },
-  {
-    src: RESTAURANT_IMAGES.himalayanMomo,
-    title: 'Himalayan Kitchen & Momo Steamer',
-    subtitle: 'Hand-pleated momos served piping hot with slow-simmered jhol broth',
-  },
-  {
-    src: RESTAURANT_IMAGES.teaCraftsmanship,
-    title: 'Direct Estate Leaf Library',
-    subtitle: 'Whole-leaf harvests selected directly from partner farms in Ilam & Dhankuta',
-  },
-];
-
 export const AboutPage: React.FC = () => {
   const { content: aboutContent, getSection } = usePageContent('about');
   const { getSection: getGallerySection } = usePageContent('gallery');
@@ -75,10 +52,17 @@ export const AboutPage: React.FC = () => {
 
   const heroSection = getSection('hero');
   const missionSection = getSection('mission');
+  const spacesSection = getSection('spaces');
   const timelineSection = getSection('timeline');
   const teamSection = getSection('team');
   const ctaSection = getSection('cta');
   const galleryHeaderSec = getGallerySection('header');
+
+  const spaceCards: { imageUrl?: string; title: string; desc?: string }[] = Array.isArray(
+    spacesSection?.extra?.cards
+  )
+    ? spacesSection.extra.cards
+    : [];
 
   const milestones: { year: string; title: string; desc: string }[] = Array.isArray(
     timelineSection?.extra?.milestones
@@ -211,39 +195,42 @@ export const AboutPage: React.FC = () => {
       )}
 
       {/* Inside Our Lakeside Restaurant Photography Showcase */}
-      <section className="site-container">
-        <div className="max-w-2xl mb-8 pb-4 border-b border-zinc-200 dark:border-zinc-800">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-red-600 dark:text-red-400 mb-1.5">
-            Our Tea House &amp; Kitchen
-          </p>
-          <h2 className="font-serif text-3xl font-bold text-zinc-950 dark:text-zinc-100 text-balance">
-            Craftsmanship in Every Room
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1.5">
-            Warm teak woodwork, handcrafted stoneware, and panoramic lakeside seating designed for slow moments.
-          </p>
-        </div>
+      {(!spacesSection || spacesSection.visible !== false) && spaceCards.length > 0 && (
+        <section className="site-container">
+          <div className="max-w-2xl mb-8 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-red-600 dark:text-red-400 mb-1.5">
+              {spacesSection?.subtitle || 'Our Tea House & Kitchen'}
+            </p>
+            <h2 className="font-serif text-3xl font-bold text-zinc-950 dark:text-zinc-100 text-balance">
+              {spacesSection?.title || 'Craftsmanship in Every Room'}
+            </h2>
+            <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 mt-1.5">
+              {spacesSection?.description ||
+                'Warm teak woodwork, handcrafted stoneware, and panoramic lakeside seating designed for slow moments.'}
+            </p>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          {ABOUT_SPACES.map((space, idx) => (
-            <div
-              key={idx}
-              className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
-            >
-              <SmartImage
-                src={space.src}
-                fallback={RESTAURANT_IMAGES.heroLakeside}
-                alt={space.title}
-                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-6 flex flex-col justify-end">
-                <h3 className="font-serif text-lg font-bold text-white">{space.title}</h3>
-                <p className="text-xs text-zinc-200 mt-1">{space.subtitle}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            {spaceCards.map((space, idx) => (
+              <div
+                key={idx}
+                className="group relative aspect-[4/3] rounded-xl overflow-hidden bg-zinc-900 border border-zinc-200 dark:border-zinc-800"
+              >
+                <SmartImage
+                  src={space.imageUrl}
+                  fallback={RESTAURANT_IMAGES.heroLakeside}
+                  alt={space.title || 'Tea house showcase'}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent p-6 flex flex-col justify-end">
+                  <h3 className="font-serif text-lg font-bold text-white">{space.title}</h3>
+                  {space.desc && <p className="text-xs text-zinc-200 mt-1">{space.desc}</p>}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Timeline */}
       {(!timelineSection || timelineSection.visible !== false) && milestones.length > 0 && (

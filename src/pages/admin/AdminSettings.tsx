@@ -72,7 +72,7 @@ const SETTINGS_SECTIONS: ReadonlyArray<{
     id: 'brand',
     title: 'Brand Identity & Contact',
     keywords:
-      'brand name tagline phone number whatsapp contact email physical address short location badge display currency symbol rs npr',
+      'brand name slogan tagline phone number whatsapp contact email physical address short location badge display currency symbol rs npr',
   },
   {
     id: 'maps',
@@ -818,13 +818,18 @@ export const AdminSettings: React.FC = () => {
               />
             </div>
             <div>
-              <label className="font-bold block mb-1">Tagline:</label>
+              <label className="font-bold block mb-1">Slogan / Tagline:</label>
               <input
                 type="text"
+                maxLength={200}
+                placeholder="e.g. Freshly steeped by Phewa Lake"
                 value={formData.tagline}
                 onChange={(e) => updateForm({ ...formData, tagline: e.target.value })}
                 className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800"
               />
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                Shown on the Home hero, Footer, and printed receipts. Leave blank to hide.
+              </p>
             </div>
           </div>
 

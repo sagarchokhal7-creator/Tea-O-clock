@@ -298,9 +298,11 @@ export const HomePage: React.FC = () => {
                 {settings.brandName || "Tea O'Clock"}
               </h1>
 
-              <p className="font-serif italic text-xl sm:text-2xl text-stone-200 mb-4 text-balance">
-                {settings.tagline || heroSection?.title || 'Where every sip is a moment'}
-              </p>
+              {settings.tagline?.trim() && (
+                <p className="font-serif italic text-xl sm:text-2xl text-stone-200 mb-4 text-balance">
+                  {settings.tagline}
+                </p>
+              )}
 
               <p className="text-sm sm:text-base text-zinc-200 leading-relaxed max-w-xl mb-7">
                 {heroSection?.description ||

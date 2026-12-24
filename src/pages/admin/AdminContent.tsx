@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { PageContent, PageSection } from '../../types';
 import { useAuth } from '../../context/AuthContext';
+import { useSiteSettings } from '../../context/SiteSettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { ImageInput } from '../../components/admin/ImageInput';
 import { mergePageContent } from '../../hooks/usePageContent';
@@ -31,13 +32,19 @@ const PAGE_TABS: { id: string; label: string }[] = [
 
 export const AdminContent: React.FC = () => {
   const { loading: authLoading, isAdmin } = useAuth();
+  const { settings, updateSettings } = useSiteSettings();
   const { showToast } = useToast();
   const [selectedPage, setSelectedPage] = useState<string>('home');
   const [pageContent, setPageContent] = useState<PageContent>(() =>
     mergePageContent('home')
   );
+  const [sloganDraft, setSloganDraft] = useState<string>(settings.tagline || '');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setSloganDraft(settings.tagline || '');
+  }, [settings.tagline]);
 
   useEffect(() => {
     setLoading(true);
@@ -90,6 +97,22 @@ export const AdminContent: React.FC = () => {
           return;
         }
       }
+      if (sec.extra && Array.isArray(sec.extra.cards)) {
+        for (const c of sec.extra.cards) {
+          if (typeof c.imageUrl === 'string' && c.imageUrl.trim()) {
+            const cleanedC = normalizeImageUrl(c.imageUrl.trim());
+            const safeC = cleanedC ? sanitizeImageUrl(cleanedC) : '';
+            if (!safeC || isWebpageShareLink(cleanedC)) {
+              showToast({
+                type: 'error',
+                title: 'Invalid Showcase Image URL',
+                message: `Check the image link for "${c.title || 'showcase card'}" in "${sec.name}".`,
+              });
+              return;
+            }
+          }
+        }
+      }
       if (sec.extra && Array.isArray(sec.extra.members)) {
         for (const m of sec.extra.members) {
           if (typeof m.photoUrl === 'string' && m.photoUrl.trim()) {
@@ -116,6 +139,22 @@ export const AdminContent: React.FC = () => {
       }
       if (typeof nextSec.buttonLink === 'string' && nextSec.buttonLink.trim()) {
         nextSec.buttonLink = sanitizeInternalOrExternalLink(nextSec.buttonLink, '#');
+      }
+      if (nextSec.extra && Array.isArray(nextSec.extra.cards)) {
+        nextSec.extra = {
+          ...nextSec.extra,
+          cards: nextSec.extra.cards.map((c: any) => ({
+            ...c,
+            ...(c.imageUrl !== undefined
+              ? {
+                  imageUrl:
+                    typeof c.imageUrl === 'string' && c.imageUrl.trim()
+                      ? sanitizeImageUrl(normalizeImageUrl(c.imageUrl.trim()))
+                      : '',
+                }
+              : {}),
+          })),
+        };
       }
       if (nextSec.extra && Array.isArray(nextSec.extra.members)) {
         nextSec.extra = {
@@ -145,6 +184,9 @@ export const AdminContent: React.FC = () => {
       setSaving(true);
       await ensureVerifiedAdminSession();
       await setDoc(doc(db, 'pages', selectedPage), updated);
+      if (selectedPage === 'home' && sloganDraft.trim() !== (settings.tagline || '').trim()) {
+        await updateSettings({ tagline: sloganDraft.trim().slice(0, 200) });
+      }
       setPageContent(updated);
       showToast({
         type: 'success',
@@ -209,78 +251,109 @@ export const AdminContent: React.FC = () => {
           </div>
         )}
 
-        {/* Home Highlights Strip (cards: { title, desc }[]) */}
-        {Array.isArray(extra.cards) && (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="font-bold text-zinc-700 dark:text-zinc-300">
-                Highlight Cards ({extra.cards.length}):
-              </label>
-              <button
-                type="button"
-                onClick={() =>
-                  updateSectionExtra(sec.id, {
-                    cards: [...extra.cards, { title: 'New Highlight', desc: 'Short description' }],
-                  })
-                }
-                className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 font-semibold flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Card</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {extra.cards.map((card: { title: string; desc: string }, idx: number) => (
-                <div
-                  key={idx}
-                  className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-700 space-y-2"
+        {/* Highlights / Photo Showcase Cards */}
+        {Array.isArray(extra.cards) && (() => {
+          const isPhotoCards =
+            sec.id === 'spaces' ||
+            extra.cards.some((c: { imageUrl?: string }) => c?.imageUrl !== undefined);
+          return (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="font-bold text-zinc-700 dark:text-zinc-300">
+                  {isPhotoCards
+                    ? `Showcase Photos (${extra.cards.length}):`
+                    : `Highlight Cards (${extra.cards.length}):`}
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSectionExtra(sec.id, {
+                      cards: [
+                        ...extra.cards,
+                        isPhotoCards
+                          ? { imageUrl: '', title: 'New Space', desc: 'Short description' }
+                          : { title: 'New Highlight', desc: 'Short description' },
+                      ],
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 font-semibold flex items-center gap-1"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-zinc-400">
-                      Card #{idx + 1}
-                    </span>
-                    {extra.cards.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateSectionExtra(sec.id, {
-                            cards: extra.cards.filter((_: any, i: number) => i !== idx),
-                          })
-                        }
-                        className="text-red-500 hover:text-red-700"
-                        title="Remove card"
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{isPhotoCards ? 'Add Photo' : 'Add Card'}</span>
+                </button>
+              </div>
+              {extra.cards.length === 0 ? (
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 italic">
+                  All items removed. This section will stay hidden on the page until you add a new photo.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {extra.cards.map(
+                    (card: { imageUrl?: string; title: string; desc: string }, idx: number) => (
+                      <div
+                        key={idx}
+                        className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-700 space-y-2"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={card.title || ''}
-                    placeholder="Card Title"
-                    onChange={(e) => {
-                      const next = [...extra.cards];
-                      next[idx] = { ...next[idx], title: e.target.value };
-                      updateSectionExtra(sec.id, { cards: next });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                  />
-                  <input
-                    type="text"
-                    value={card.desc || ''}
-                    placeholder="Card Description"
-                    onChange={(e) => {
-                      const next = [...extra.cards];
-                      next[idx] = { ...next[idx], desc: e.target.value };
-                      updateSectionExtra(sec.id, { cards: next });
-                    }}
-                    className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
-                  />
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-zinc-400">
+                            {isPhotoCards ? `Photo #${idx + 1}` : `Card #${idx + 1}`}
+                          </span>
+                          {(isPhotoCards || extra.cards.length > 1) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSectionExtra(sec.id, {
+                                  cards: extra.cards.filter((_: any, i: number) => i !== idx),
+                                })
+                              }
+                              className="text-red-500 hover:text-red-700"
+                              title={isPhotoCards ? 'Delete photo' : 'Remove card'}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        {isPhotoCards && (
+                          <ImageInput
+                            label="Photo URL"
+                            value={card.imageUrl || ''}
+                            onChange={(val) => {
+                              const next = [...extra.cards];
+                              next[idx] = { ...next[idx], imageUrl: val };
+                              updateSectionExtra(sec.id, { cards: next });
+                            }}
+                          />
+                        )}
+                        <input
+                          type="text"
+                          value={card.title || ''}
+                          placeholder={isPhotoCards ? 'Photo Title' : 'Card Title'}
+                          onChange={(e) => {
+                            const next = [...extra.cards];
+                            next[idx] = { ...next[idx], title: e.target.value };
+                            updateSectionExtra(sec.id, { cards: next });
+                          }}
+                          className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                        />
+                        <input
+                          type="text"
+                          value={card.desc || ''}
+                          placeholder={isPhotoCards ? 'Photo Subtitle / Description' : 'Card Description'}
+                          onChange={(e) => {
+                            const next = [...extra.cards];
+                            next[idx] = { ...next[idx], desc: e.target.value };
+                            updateSectionExtra(sec.id, { cards: next });
+                          }}
+                          className="w-full px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                        />
+                      </div>
+                    )
+                  )}
                 </div>
-              ))}
+              )}
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Home Story Stats & Badge */}
         {extra.stat1Value !== undefined && (
@@ -869,18 +942,37 @@ export const AdminContent: React.FC = () => {
 
                 {(sec.title !== undefined || sec.subtitle !== undefined) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    {sec.title !== undefined && (
+                    {selectedPage === 'home' && sec.id === 'hero' ? (
                       <div>
                         <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
-                          Section Heading:
+                          Slogan / Tagline (synced with Site Settings):
                         </label>
                         <input
                           type="text"
-                          value={sec.title || ''}
-                          onChange={(e) => updateSection(sec.id, { title: e.target.value })}
+                          maxLength={200}
+                          placeholder="e.g. Freshly steeped by Phewa Lake"
+                          value={sloganDraft}
+                          onChange={(e) => setSloganDraft(e.target.value)}
                           className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800"
                         />
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                          Updates the Home hero, Footer, and receipts. Leave blank to hide.
+                        </p>
                       </div>
+                    ) : (
+                      sec.title !== undefined && (
+                        <div>
+                          <label className="font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                            Section Heading:
+                          </label>
+                          <input
+                            type="text"
+                            value={sec.title || ''}
+                            onChange={(e) => updateSection(sec.id, { title: e.target.value })}
+                            className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800"
+                          />
+                        </div>
+                      )
                     )}
 
                     {sec.subtitle !== undefined && (
